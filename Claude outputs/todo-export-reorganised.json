@@ -1,0 +1,357 @@
+{
+  "format": "todo-export/1",
+  "about": "This is a to-do list exported from my to-do app. Help me reorganise it, then give me back the WHOLE file in exactly this format (one JSON object, same field names), so the app can import it.\nRules for the file you give back:\n- Keep every task's \"id\" exactly as it is. A task I should no longer see: set \"status\": \"done\" if it is finished, or add \"delete\": true to remove it. A task you leave out is left unchanged, not deleted.\n- New tasks: leave \"id\" out, or give a made-up one such as \"new-1\" so other new tasks can name it in \"parent\".\n- \"importance\": high, normal or low (see importanceGuide). New Purchase and Personal Project tasks default to low.\n- \"type\": one of the values in \"types\".\n- \"due\" is a real deadline; \"aim\" is my own soft target date. Both YYYY-MM-DD or \"\". Urgency comes from these: due or aimed today or earlier = now, within a week = soon.\n- \"waitingOn\": who I am waiting for (or \"\"); \"chase\": the date to chase them (YYYY-MM-DD).\n- \"project\": a name to group related tasks. \"parent\": the id of a task this is a sub-step of (one level only; a task with sub-steps cannot itself be a sub-step).\n- \"checklist\": [{ \"text\": \"...\", \"done\": false }].\n- \"routines\" repeat on a schedule. \"repeat\" is {\"every\":\"day\"}, {\"every\":\"week\",\"days\":[\"mon\",\"thu\"]}, {\"every\":\"month\",\"day\":15} or {\"every\":\"days\",\"n\":10,\"from\":\"YYYY-MM-DD\"}. Same id/delete rules as tasks.\n- \"recentlyDone\" is for context only and is ignored on import.",
+  "exported": "2026-12-07",
+  "types": [
+    "Jira",
+    "Action",
+    "People",
+    "Improvement",
+    "Learning",
+    "Personal Project",
+    "Purchase",
+    "Other"
+  ],
+  "importanceGuide": {
+    "test": "High if a release, sprint goal or team is stuck until you act, a commitment to a stakeholder is at risk, or your boss or an exec asked for it. Otherwise: would anyone notice if it slipped a month? No → Low. Yes → Normal.",
+    "high": "A release, sprint goal or team is blocked until you act; production or a stakeholder commitment is at risk; your boss or an exec asked for it specifically; a personal deadline with real consequences (a bill, a booking, tax).",
+    "normal": "The day-to-day delivery work: ticket follow-ups, actions from ceremonies, chasing dependencies, reports and stakeholder updates, 1:1 prep, and anything a colleague is waiting on you for.",
+    "low": "Nobody would notice if it slipped a month: tidy-ups, nice-to-haves, tooling tweaks, and most personal projects and purchases unless they have a real deadline."
+  },
+  "tasks": [
+    {
+      "id": "3a167b",
+      "title": "Ask Marcus to make me a DORA metrics tab in the Release Tool",
+      "type": "Improvement",
+      "importance": "normal",
+      "due": "",
+      "aim": "2026-12-15",
+      "project": "",
+      "waitingOn": "",
+      "chase": "",
+      "link": "",
+      "notes": "",
+      "parent": "",
+      "checklist": [],
+      "status": "open",
+      "slippedDays": 32
+    },
+    {
+      "id": "ebf92d",
+      "title": "Look into audiobook reading as a side hustle",
+      "type": "Personal Project",
+      "importance": "low",
+      "due": "",
+      "aim": "2027-01-15",
+      "project": "",
+      "waitingOn": "",
+      "chase": "",
+      "link": "",
+      "notes": "",
+      "parent": "",
+      "checklist": [],
+      "status": "open"
+    },
+    {
+      "id": "105128",
+      "title": "Make a Hugh MTG deck",
+      "type": "Personal Project",
+      "importance": "low",
+      "due": "",
+      "aim": "",
+      "project": "",
+      "waitingOn": "",
+      "chase": "",
+      "link": "",
+      "notes": "",
+      "parent": "",
+      "checklist": [],
+      "status": "open"
+    },
+    {
+      "id": "890fa9",
+      "title": "Buy christmas present for Anna",
+      "type": "Purchase",
+      "importance": "normal",
+      "due": "2026-12-16",
+      "aim": "2026-12-11",
+      "project": "Christmas presents 2026",
+      "waitingOn": "",
+      "chase": "",
+      "link": "",
+      "notes": "",
+      "parent": "",
+      "checklist": [],
+      "status": "open"
+    },
+    {
+      "id": "eaa24e",
+      "title": "Buy Christmas presents for all",
+      "type": "Personal Project",
+      "importance": "normal",
+      "due": "2026-12-16",
+      "aim": "2026-12-13",
+      "project": "",
+      "waitingOn": "",
+      "chase": "",
+      "link": "",
+      "notes": "",
+      "parent": "",
+      "checklist": [],
+      "status": "open",
+      "delete": true
+    },
+    {
+      "id": "cf3842",
+      "title": "Set up fortnightly meetings with each business area on Data",
+      "type": "People",
+      "importance": "normal",
+      "due": "",
+      "aim": "2026-12-11",
+      "project": "",
+      "waitingOn": "",
+      "chase": "",
+      "link": "",
+      "notes": "",
+      "parent": "",
+      "checklist": [],
+      "status": "open"
+    },
+    {
+      "id": "a6cc6d",
+      "title": "Buy Priyanka a secret santa present",
+      "type": "Purchase",
+      "importance": "normal",
+      "due": "2026-12-16",
+      "aim": "2026-12-09",
+      "project": "Christmas presents 2026",
+      "waitingOn": "",
+      "chase": "",
+      "link": "",
+      "notes": "",
+      "parent": "",
+      "checklist": [],
+      "status": "open"
+    },
+    {
+      "id": "5aece1",
+      "title": "Replace watch strap",
+      "type": "Purchase",
+      "importance": "low",
+      "due": "",
+      "aim": "",
+      "project": "",
+      "waitingOn": "",
+      "chase": "",
+      "link": "",
+      "notes": "",
+      "parent": "",
+      "checklist": [],
+      "status": "open"
+    },
+    {
+      "id": "7d32a5",
+      "title": "Fix necklace",
+      "type": "Personal Project",
+      "importance": "low",
+      "due": "",
+      "aim": "",
+      "project": "",
+      "waitingOn": "",
+      "chase": "",
+      "link": "",
+      "notes": "",
+      "parent": "",
+      "checklist": [],
+      "status": "open"
+    },
+    {
+      "id": "new-1",
+      "title": "Buy Christmas present for Mum",
+      "type": "Purchase",
+      "importance": "normal",
+      "due": "2026-12-16",
+      "aim": "2026-12-13",
+      "project": "Christmas presents 2026",
+      "waitingOn": "",
+      "chase": "",
+      "link": "",
+      "notes": "",
+      "parent": "",
+      "checklist": [],
+      "status": "open"
+    },
+    {
+      "id": "new-2",
+      "title": "Buy Christmas present for Natalie",
+      "type": "Purchase",
+      "importance": "normal",
+      "due": "2026-12-16",
+      "aim": "2026-12-13",
+      "project": "Christmas presents 2026",
+      "waitingOn": "",
+      "chase": "",
+      "link": "",
+      "notes": "",
+      "parent": "",
+      "checklist": [],
+      "status": "open"
+    },
+    {
+      "id": "new-3",
+      "title": "Buy Christmas present for Jenny",
+      "type": "Purchase",
+      "importance": "normal",
+      "due": "2026-12-16",
+      "aim": "2026-12-13",
+      "project": "Christmas presents 2026",
+      "waitingOn": "",
+      "chase": "",
+      "link": "",
+      "notes": "",
+      "parent": "",
+      "checklist": [],
+      "status": "open"
+    }
+  ],
+  "routines": [
+    {
+      "id": "554b63",
+      "title": "Weigh myself",
+      "importance": "normal",
+      "repeat": {
+        "every": "day"
+      }
+    },
+    {
+      "id": "696d80",
+      "title": "Work out",
+      "importance": "normal",
+      "repeat": {
+        "every": "day"
+      }
+    }
+  ],
+  "recentlyDone": [
+    {
+      "title": "Contact Accent BMs about contract cutover",
+      "type": "Action",
+      "project": "",
+      "completed": "2026-12-07"
+    },
+    {
+      "title": "Buy Bristol train tickets for Work Party",
+      "type": "Purchase",
+      "project": "",
+      "completed": "2026-12-07"
+    },
+    {
+      "title": "Look for a product course",
+      "type": "Improvement",
+      "project": "",
+      "completed": "2026-12-07"
+    },
+    {
+      "title": "Package and post Vinted shirt",
+      "type": "Personal Project",
+      "project": "",
+      "completed": "2026-12-06"
+    },
+    {
+      "title": "Clean house",
+      "type": "Other",
+      "project": "",
+      "completed": "2026-12-05"
+    },
+    {
+      "title": "Pick up packages",
+      "type": "Other",
+      "project": "",
+      "completed": "2026-12-05"
+    },
+    {
+      "title": "Set up McKinsey consulting type copilot-settings",
+      "type": "Action",
+      "project": "",
+      "completed": "2026-12-02"
+    },
+    {
+      "title": "Pick up mug",
+      "type": "Personal Project",
+      "project": "",
+      "completed": "2026-12-02"
+    },
+    {
+      "title": "Fill out the Data bit of the Optimus powerpoint",
+      "type": "Action",
+      "project": "",
+      "completed": "2026-12-02"
+    },
+    {
+      "title": "Make red onion pickle",
+      "type": "Personal Project",
+      "project": "",
+      "completed": "2026-12-01"
+    },
+    {
+      "title": "Buy and write N Card",
+      "type": "Personal Project",
+      "project": "",
+      "completed": "2026-11-30"
+    },
+    {
+      "title": "Clean up house",
+      "type": "Personal Project",
+      "project": "",
+      "completed": "2026-11-29"
+    },
+    {
+      "title": "Wrap N gifts",
+      "type": "Personal Project",
+      "project": "",
+      "completed": "2026-11-29"
+    },
+    {
+      "title": "Add Donna to Jira and give her a tour",
+      "type": "Jira",
+      "project": "",
+      "completed": "2026-11-27"
+    },
+    {
+      "title": "Talk to Alli and Cosmin about reverse engineering a plan from February",
+      "type": "People",
+      "project": "",
+      "completed": "2026-11-26"
+    },
+    {
+      "title": "Sort out a dinner somewhere nice on the 5th Dec",
+      "type": "Personal Project",
+      "project": "",
+      "completed": "2026-11-24"
+    },
+    {
+      "title": "Buy socks",
+      "type": "Purchase",
+      "project": "",
+      "completed": "2026-11-24"
+    },
+    {
+      "title": "Set up a Jira board for \"Data\" for my own use",
+      "type": "Action",
+      "project": "",
+      "completed": "2026-11-23"
+    },
+    {
+      "title": "Make data meetings with each area's BA/BPO/Arcwide consultant",
+      "type": "People",
+      "project": "",
+      "completed": "2026-11-23"
+    },
+    {
+      "title": "Put together guidance notes for Modusforce on how to raise defects or questions in Jira",
+      "type": "Action",
+      "project": "",
+      "completed": "2026-11-23"
+    }
+  ]
+}

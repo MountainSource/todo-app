@@ -7,14 +7,13 @@
 // planned, not a deadline, so it doesn't make anything urgent. An `aim` (a soft target; Pull sets one a
 // working week out) counts towards urgency too, whichever of due and aim is earlier, but a passed aim
 // is never "overdue".
-// In the grid: open goals for today or carried over, each project's next step (the first one not waiting
-// on someone) plus its high-priority steps, and open loose ends. Only actual work is a card: a step with open
+// In the grid: open goals for today or carried over, every open step of each project that isn't waiting
+// on someone, and open loose ends. Only actual work is a card: a step with open
 // sub-steps is replaced by them (see projects.js), and a sub-step counts as high when its step is, takes
 // the step's due/aim when that's earlier than its own, and is on Today (Now) while its step is. Sub-steps
-// are any-order: a pushed one gives way to the next in line. Any step or sub-step you've pulled, whose chase
-// date has come, or whose own deadline is within a working week is a card wherever it is in the queue. Left out: anything waiting on someone
+// are any-order: a pushed one gives way to the next in line. Left out: anything waiting on someone
 // (until its chase date, when it comes back in Now flagged "chase?"),
-// a project's later steps and goals planned for later days. Routines due today (or missed and still
+// goals planned for later days. Routines due today (or missed and still
 // carried over) and not yet ticked are cards too: their importance is the routine's priority, they are always Now
 // (they're on Today), and ticking one drops it out of the grid until it's next due.
 // Push ("not now, aim for then") moves the aim to the push date, so the item stays in the grid but drops
@@ -143,9 +142,7 @@
       for (const i of g.open) {
         if (Projects.isWaiting(i, today)) { left.waiting++; continue; }
         const parent = g.up.get(i.id);
-        // A project's cards: its next step, its high-priority steps, and anything that surfaces on its own.
-        const card = !g.key || i === g.next || Schedule.priorityOf(i) === 'high' || surfaces(i, today);
-        if (!card) { left.laterSteps++; continue; }
+        // Every open step that isn't waiting on someone is a card, so nothing in a project disappears from the grid.
         entries.push({ item: i, group: g, parent, importance: importanceOf(i, g.key ? g.priority : '', parent) });
       }
     }
