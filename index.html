@@ -2,7 +2,15 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#f6f7f9" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#14171c" media="(prefers-color-scheme: dark)">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Todo">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
 <title>Todo</title>
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><rect x='1' y='1' width='14' height='14' rx='3' fill='%232f6fdb'/><path d='M4.5 8.2l2.3 2.3 4.7-5' stroke='white' stroke-width='1.8' fill='none' stroke-linecap='round' stroke-linejoin='round'/></svg>">
 <style>
@@ -183,6 +191,39 @@
     .mcell { order: var(--n); }
     .mhead .mwhere { display: inline; }
   }
+
+  /* Phone / installed-app polish */
+  body { padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); -webkit-text-size-adjust: 100%; }
+  button, a, input, select, label, summary { touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
+  @media (max-width: 760px) {
+    /* iOS Safari zooms the page when a field under 16px gets focus */
+    input:not([type=checkbox]):not([type=radio]), select, textarea { font-size: 16px; }
+    main { padding-left: 12px; padding-right: 12px; }
+  }
+  @media (pointer: coarse) {
+    button { min-height: 36px; }
+    button.link { min-height: 34px; padding: 6px 8px; }
+    .tab { min-height: 38px; }
+    .chip { min-height: 30px; padding: 4px 12px; }
+    li.item { grid-template-columns: 28px 1fr auto; }
+    li.item input[type=checkbox] { width: 22px; height: 22px; margin-top: 0; }
+    .checklist input[type=checkbox] { width: 18px !important; height: 18px !important; }
+  }
+
+  /* Sync status and settings */
+  .headright { display: flex; align-items: center; gap: 10px; }
+  #syncBadge { display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--border); border-radius: 999px; padding: 2px 10px; font-size: 12px; color: var(--muted); background: var(--surface); min-height: 0; }
+  #syncBadge .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--c, var(--good)); }
+  dialog { border: 1px solid var(--border); border-radius: 12px; background: var(--surface); color: var(--text); padding: 18px; width: min(460px, calc(100vw - 24px)); max-height: calc(100dvh - 24px); overflow: auto; }
+  dialog::backdrop { background: rgba(0, 0, 0, .5); }
+  dialog h2 { margin: 0 0 6px; font-size: 17px; }
+  dialog p { margin: 6px 0; }
+  dialog label { display: grid; gap: 3px; margin-top: 10px; font-size: 12px; color: var(--muted); }
+  dialog label input { width: 100%; }
+  dialog details { margin-top: 10px; }
+  dialog summary { cursor: pointer; color: var(--muted); font-size: 12px; }
+  dialog .btns { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 14px; }
+  #syncMsg.err { color: var(--danger); } #syncMsg.ok { color: var(--good); }
 </style>
 </head>
 <body>
@@ -195,7 +236,10 @@
       <button class="tab" role="tab" data-tab="followups">Follow-ups<span class="n" id="followCount"></span></button>
       <button class="tab" role="tab" data-tab="matrix">Matrix<span class="n" id="matrixCount"></span></button>
     </nav>
-    <span class="sub" id="summary"></span>
+    <span class="headright">
+      <span class="sub" id="summary"></span>
+      <button class="link" id="syncBadge" hidden aria-label="Sync settings"></button>
+    </span>
   </header>
   <div id="error"></div>
   <div id="notice"></div>
@@ -320,12 +364,43 @@
   </section>
 </main>
 
-<script src="/schedule.js"></script>
-<script src="/projects.js"></script>
-<script src="/matrix.js"></script>
+<dialog id="syncDlg" aria-labelledby="syncTitle">
+  <div id="syncView" hidden>
+    <h2 id="syncTitle">Sync</h2>
+    <p id="syncStatus" class="sub"></p>
+    <p id="syncProblem" class="sub" style="color:var(--danger)" hidden></p>
+    <div class="btns">
+      <button class="primary" id="syncNow">Sync now</button>
+      <button id="syncChange">Change connection…</button>
+      <button id="syncOff" class="link danger">Disconnect this device</button>
+      <button id="syncClose" class="link">Close</button>
+    </div>
+  </div>
+  <form id="syncForm" autocomplete="off" hidden>
+    <h2>Connect to GitHub</h2>
+    <p class="sub">Your list is stored as <code>todo.json</code> in a private GitHub repo. Enter the details once on each device. The token stays on this device only.</p>
+    <label>GitHub username <input name="owner" required autocapitalize="none" autocorrect="off" spellcheck="false"></label>
+    <label>Data repo name <input name="repo" required value="todo-data" autocapitalize="none" autocorrect="off" spellcheck="false"></label>
+    <label>Access token <input name="token" type="password" required placeholder="github_pat_…" autocapitalize="none" autocorrect="off" spellcheck="false" autocomplete="off"></label>
+    <details><summary>Advanced</summary>
+      <label>Branch (blank = the repo's default) <input name="branch" autocapitalize="none" spellcheck="false"></label>
+      <label>File path <input name="path" value="todo.json" autocapitalize="none" spellcheck="false"></label>
+    </details>
+    <p id="syncMsg" class="sub" role="status"></p>
+    <div class="btns">
+      <button class="primary" id="syncConnect">Connect</button>
+      <button type="button" class="link" id="syncCancel">Cancel</button>
+    </div>
+  </form>
+</dialog>
+
+<script src="./schedule.js"></script>
+<script src="./projects.js"></script>
+<script src="./matrix.js"></script>
+<script src="./store-web.js"></script>
 <script>
 const COLORS = { Jira: 'var(--t-jira)', Action: 'var(--t-action)', People: 'var(--t-people)', Improvement: 'var(--t-improve)', Learning: 'var(--t-learn)', 'Personal Project': 'var(--t-personal)', Purchase: 'var(--t-purchase)', Other: 'var(--t-other)' };
-const pref = (k, v) => { try { if (v === undefined) return localStorage.getItem(k); localStorage.setItem(k, v); } catch {} };
+const pref = (k, v) => { try { if (v === undefined) return localStorage.getItem('todo.pref.' + k); localStorage.setItem('todo.pref.' + k, v); } catch {} };
 const state = {
   items: [], routines: [], routineLog: {}, types: [], version: null, seen: new Set(),
   tab: pref('tab') || 'today', filter: pref('filter') || 'All', showDone: pref('showDone') === '1',
@@ -351,7 +426,15 @@ const nextDayLabel = () => {
 };
 const prettyDate = (d, opts = { weekday: 'short', day: 'numeric', month: 'short' }) => new Date(d + 'T12:00').toLocaleDateString('en-GB', opts);
 
+// Two ways to run: from GitHub Pages (TodoStore keeps the list in a private repo), or from the original
+// local server (node server.js), which is detected at start-up so both keep working.
+let useServer = false;
+async function detectServer() {
+  if (!['localhost', '127.0.0.1', '[::1]'].includes(location.hostname)) return;
+  try { const r = await fetch('/api/version', { cache: 'no-store' }); useServer = r.ok && 'version' in (await r.json()); } catch { /* not the Node server */ }
+}
 async function api(method, path, body) {
+  if (!useServer) return TodoStore.request(method, path, body);
   const res = await fetch(path, { method, headers: { 'Content-Type': 'application/json' }, body: body && JSON.stringify(body) });
   if (!res.ok) { const e = await res.json().catch(() => ({})); throw new Error(e.error || res.statusText); }
   return res.status === 204 ? null : res.json();
@@ -368,7 +451,10 @@ async function refresh() {
     Object.assign(state, { items: data.items, routines: data.routines, routineLog: data.routineLog, projects: data.projects || {}, types: data.types, version: data.version });
     showError(null);
     render(firstLoad ? [] : fresh);
-  } catch (e) { showError(e); }
+  } catch (e) {
+    showError(e);
+    if (e.setup) openSync({ required: true }).then(refresh);
+  }
 }
 
 let renderedDay = localDate();
@@ -379,7 +465,7 @@ async function poll() {
     const { version } = await api('GET', '/api/version');
     if (version !== state.version) refresh();
     else showError(null);
-  } catch { showError('Server not reachable — run start-todo.cmd'); }
+  } catch (e) { showError(useServer ? 'Server not reachable — run start-todo.cmd' : e); }
 }
 
 function age(iso) {
@@ -1250,9 +1336,82 @@ $('#clearDone').onclick = async () => {
   try { await api('DELETE', '/api/todos?status=done'); await refresh(); } catch (err) { showError(err); }
 };
 
-(async () => {
+// ---- Sync badge and connect/settings dialog (GitHub mode only) ----
+const syncDlg = $('#syncDlg'), syncForm = $('#syncForm'), syncView = $('#syncView'), syncMsg = $('#syncMsg');
+let syncRequired = false, lastSyncNotice = '';
+function paintSync(st) {
+  const b = $('#syncBadge');
+  if (useServer || !st.configured) { b.hidden = true; return; }
+  let c = 'var(--good)', t = 'Synced';
+  if (st.error) { c = 'var(--danger)'; t = 'Sync problem'; }
+  else if (st.syncing) { c = 'var(--muted)'; t = 'Saving…'; }
+  else if (st.pending) { c = 'var(--cr)'; t = st.offline ? `Offline · ${st.pending} unsaved` : `${st.pending} unsaved`; }
+  else if (st.offline) { c = 'var(--cr)'; t = 'Offline'; }
+  b.hidden = false;
+  b.style.setProperty('--c', c);
+  b.innerHTML = `<span class="dot"></span>${esc(t)}`;
+  b.title = st.error || `${st.owner}/${st.repo}`;
+  if (st.notice && st.notice !== lastSyncNotice) showNotice(st.notice);
+  lastSyncNotice = st.notice || '';
+  if (syncDlg.open && !syncView.hidden) paintSyncView(st);
+}
+function paintSyncView(st) {
+  $('#syncStatus').textContent = `Connected to ${st.owner}/${st.repo}. ` + (st.error ? '' : st.syncing ? 'Saving…' : st.pending ? `${st.pending} change${st.pending === 1 ? '' : 's'} not saved yet${st.offline ? ' (offline)' : ''}.` : st.offline ? 'Offline: showing the last copy from this device.' : 'Everything is saved.');
+  const p = $('#syncProblem'); p.textContent = st.error || ''; p.hidden = !st.error;
+}
+function openSync({ required = false, form = false } = {}) {
+  syncRequired = required;
+  const showForm = required || form || !TodoStore.configured();
+  syncForm.hidden = !showForm; syncView.hidden = showForm;
+  $('#syncCancel').hidden = required;
+  syncMsg.textContent = ''; syncMsg.className = 'sub';
+  if (showForm) {
+    const c = TodoStore.config();
+    if (c) { syncForm.elements.owner.value = c.owner; syncForm.elements.repo.value = c.repo; syncForm.elements.branch.value = c.branch; syncForm.elements.path.value = c.path; }
+    syncForm.elements.token.value = '';
+  } else paintSyncView(TodoStore.status());
+  if (!syncDlg.open) syncDlg.showModal();
+  return new Promise((resolve) => syncDlg.addEventListener('close', resolve, { once: true }));
+}
+syncDlg.addEventListener('cancel', (e) => { if (syncRequired) e.preventDefault(); });
+syncForm.onsubmit = async (e) => {
+  e.preventDefault();
+  const f = syncForm.elements, btn = $('#syncConnect');
+  const c = { owner: f.owner.value, repo: f.repo.value, token: f.token.value, branch: f.branch.value, path: f.path.value || 'todo.json' };
+  btn.disabled = true; syncMsg.className = 'sub'; syncMsg.textContent = 'Checking…';
+  const r = await TodoStore.test(c);
+  btn.disabled = false;
+  syncMsg.textContent = r.message; syncMsg.className = r.ok ? 'sub ok' : 'sub err';
+  if (!r.ok) return;
+  TodoStore.setConfig(c);
+  f.token.value = ''; syncRequired = false;
+  syncDlg.close();
+  paintSync(TodoStore.status());
+};
+$('#syncBadge').onclick = () => openSync();
+$('#syncClose').onclick = () => syncDlg.close();
+$('#syncCancel').onclick = () => syncDlg.close();
+$('#syncChange').onclick = () => openSync({ form: true });
+$('#syncNow').onclick = async () => { const b = $('#syncNow'); b.disabled = true; try { await TodoStore.syncNow(); await refresh(); } finally { b.disabled = false; } };
+$('#syncOff').onclick = async () => {
+  const n = TodoStore.status().pending;
+  if (!confirm(n ? `Remove the token and the local copy from this device? ${n} change${n === 1 ? ' has' : 's have'} not been saved to GitHub and will be lost.` : 'Remove the token and the local copy from this device? Your list stays safe in the GitHub repo.')) return;
+  TodoStore.disconnect();
+  syncDlg.close();
+  state.version = null; state.items = []; state.routines = [];
+  render();
+  await openSync({ required: true });
   await refresh();
-  addForm.elements.type.innerHTML = matrixForm.elements.type.innerHTML = state.types.map((t) => `<option${t === 'Other' ? ' selected' : ''}>${t}</option>`).join(''); // most work is Other
+};
+if (window.TodoStore) TodoStore.subscribe(paintSync);
+
+(async () => {
+  await detectServer();
+  if (!useServer && !TodoStore.configured()) await openSync({ required: true }); // first visit on this device
+  if (window.TodoStore) paintSync(TodoStore.status());
+  await refresh();
+  const types = state.types.length ? state.types : (window.TodoStore ? TodoStore.TYPES : []);
+  addForm.elements.type.innerHTML = matrixForm.elements.type.innerHTML = types.map((t) => `<option${t === 'Other' ? ' selected' : ''}>${t}</option>`).join(''); // most work is Other
   document.querySelectorAll('form.add [data-slot=priority]').forEach((s) => { s.outerHTML = priSelect(); });
   goalForm.querySelector('[data-slot=repeat]').outerHTML = repeatControls(null, true);
   const guide = Matrix.IMPORTANCE_GUIDE;
@@ -1261,8 +1420,12 @@ $('#clearDone').onclick = async () => {
   $('#importanceGuide').open = pref('guideOpen') !== '0';
   $('#importanceGuide').addEventListener('toggle', (e) => pref('guideOpen', e.target.open ? '1' : '0'));
   switchTab(state.tab);
-  setInterval(poll, 3000);
+  setInterval(poll, useServer ? 3000 : 20000); // GitHub answers an unchanged file with a cheap 304
   document.addEventListener('visibilitychange', poll);
+  // Offline copy of the app itself, so it opens without a connection
+  if (!useServer && 'serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
+    navigator.serviceWorker.register('./sw.js').catch(() => {});
+  }
 })();
 </script>
 </body>
