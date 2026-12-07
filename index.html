@@ -1,0 +1,1269 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Todo</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><rect x='1' y='1' width='14' height='14' rx='3' fill='%232f6fdb'/><path d='M4.5 8.2l2.3 2.3 4.7-5' stroke='white' stroke-width='1.8' fill='none' stroke-linecap='round' stroke-linejoin='round'/></svg>">
+<style>
+  :root {
+    --bg: #f6f7f9; --surface: #fff; --border: #e2e5ea; --text: #1c2330; --muted: #6b7482;
+    --accent: #2f6fdb; --accent-soft: #e8f0fd; --danger: #c43d3d; --good: #1d8a5a;
+    --cr: #c77a12;
+    --t-jira: #2f6fdb; --t-action: #0e8a8a; --t-people: #d6457a; --t-improve: #1d8a5a;
+    --t-learn: #7a4fd6; --t-personal: #d1541f; --t-purchase: #8a6d1d; --t-other: #6b7482;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #14171c; --surface: #1c2027; --border: #2c323c; --text: #e4e8ee; --muted: #8e97a5;
+      --accent: #6a9cf0; --accent-soft: #1f2b40; --danger: #e06a6a; --good: #4cc08c;
+      --cr: #e0a14a;
+      --t-jira: #6a9cf0; --t-action: #4cc0c0; --t-people: #ec7fa6; --t-improve: #4cc08c;
+      --t-learn: #a585ec; --t-personal: #ec8a5e; --t-purchase: #c9a64a; --t-other: #8e97a5;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 14px/1.45 "Segoe UI", system-ui, sans-serif; }
+  main { max-width: 820px; margin: 0 auto; padding: 22px 16px 60px; }
+  header { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 16px; flex-wrap: wrap; }
+  .tabs { display: flex; gap: 4px; background: var(--surface); border: 1px solid var(--border); border-radius: 9px; padding: 3px; }
+  .tab { border: none; background: none; border-radius: 6px; padding: 6px 14px; font-weight: 600; color: var(--muted); white-space: nowrap; }
+  @media (max-width: 480px) { .tab { padding: 6px 9px; } .tabs { max-width: 100%; overflow-x: auto; } }
+  .tab.on { background: var(--accent-soft); color: var(--accent); }
+  .tab .n { font-weight: 400; margin-left: 4px; }
+  .sub { color: var(--muted); font-size: 12px; }
+  .card { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; }
+  input, select, textarea, button { font: inherit; color: inherit; }
+  input:not([type=checkbox]), select, textarea { background: var(--bg); border: 1px solid var(--border); border-radius: 6px; padding: 6px 8px; min-width: 0; }
+  input:focus, select:focus, textarea:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
+  textarea { resize: vertical; width: 100%; min-height: 56px; }
+  button { cursor: pointer; border: 1px solid var(--border); background: var(--surface); border-radius: 6px; padding: 6px 12px; }
+  button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+  button.link { border: none; background: none; padding: 2px 4px; color: var(--muted); font-size: 12px; }
+  button.link:hover { color: var(--text); }
+  button.link.danger:hover { color: var(--danger); }
+  [hidden] { display: none !important; }
+
+  form.add { padding: 12px; display: grid; gap: 8px; margin-bottom: 18px; }
+  form.add .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+  form.add .row > input[name=title] { flex: 1 1 260px; }
+  form.add .more { display: none; gap: 8px; }
+  form.add.expanded .more { display: grid; }
+  label.inline { display: flex; align-items: center; gap: 6px; font-size: 13px; color: var(--muted); cursor: pointer; user-select: none; }
+
+  .filters { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 10px; }
+  .chip { border-radius: 999px; padding: 3px 10px; font-size: 12px; }
+  .chip.on { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); }
+
+  ul { list-style: none; margin: 0; padding: 0; }
+  li.item { display: grid; grid-template-columns: 22px 1fr auto; gap: 10px; padding: 10px 12px; border-top: 1px solid var(--border); align-items: start; }
+  li.item:first-child { border-top: none; }
+  li.item input[type=checkbox] { width: 16px; height: 16px; margin: 2px 0 0; accent-color: var(--accent); cursor: pointer; }
+  .title { font-weight: 500; word-break: break-word; }
+  .meta { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-top: 2px; font-size: 12px; color: var(--muted); }
+  .meta:empty { display: none; }
+  .badge { font-size: 11px; font-weight: 600; padding: 1px 7px; border-radius: 4px; color: var(--c); border: 1px solid color-mix(in srgb, var(--c) 40%, transparent); background: color-mix(in srgb, var(--c) 10%, transparent); }
+  .by-claude { font-style: italic; }
+  .notes { white-space: pre-wrap; color: var(--muted); font-size: 13px; margin-top: 4px; word-break: break-word; }
+  .meta a { color: var(--accent); text-decoration: none; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 360px; }
+  .meta a:hover { text-decoration: underline; }
+  .actions { display: flex; gap: 2px; opacity: .35; white-space: nowrap; }
+  li.item:hover .actions, li.item:focus-within .actions { opacity: 1; }
+  .actions .keep { color: var(--accent); }
+  li.done .title { text-decoration: line-through; color: var(--muted); }
+  li.flash { animation: flash 1.6s ease-out; }
+  @keyframes flash { from { background: var(--accent-soft); } to { background: transparent; } }
+  .edit { display: grid; gap: 6px; }
+  .edit .row { display: flex; gap: 6px; flex-wrap: wrap; }
+  .edit .row > input { flex: 1 1 200px; }
+
+  .section { display: flex; justify-content: space-between; align-items: center; margin: 22px 0 8px; gap: 8px; }
+  .section:first-of-type { margin-top: 0; }
+  .section h2 { font-size: 13px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); margin: 0; }
+  .section h2.toggle { cursor: pointer; user-select: none; }
+  .empty { padding: 18px; text-align: center; color: var(--muted); }
+  #error { display: none; margin-bottom: 12px; padding: 8px 12px; border-radius: 8px; border: 1px solid var(--danger); color: var(--danger); }
+
+  .progress { display: flex; align-items: center; gap: 10px; margin-bottom: 14px; }
+  .progress .bar { flex: 1; height: 6px; border-radius: 3px; background: var(--border); overflow: hidden; }
+  .progress .fill { height: 100%; background: var(--good); border-radius: 3px; transition: width .3s; }
+  .progress .label { font-size: 12px; color: var(--muted); white-space: nowrap; }
+  .dayhead { font-size: 18px; font-weight: 600; margin: 0 0 8px; }
+  .histnav { display: flex; align-items: center; gap: 6px; margin-bottom: 4px; flex-wrap: wrap; }
+  .histnav .dayhead { margin: 0; }
+  .histnav .link { font-size: 20px; line-height: 1; padding: 0 6px; }
+  .histnav .link:disabled { opacity: .25; cursor: default; }
+  .tick { color: var(--good); font-weight: 700; text-align: center; }
+
+  /* Priority: high gets a red edge and badge and sorts first; low is muted and sorts last */
+  ul.card { overflow: hidden; }
+  li.pri-high { box-shadow: inset 3px 0 0 var(--danger); }
+  li.pri-low:not(.done) .title { color: var(--muted); font-weight: 400; }
+  form.add select[name=priority] { width: auto; }
+  /* Repeat controls: only the fields for the chosen schedule are shown */
+  .repeat { display: inline-flex; gap: 8px; align-items: center; flex-wrap: wrap; font-size: 13px; color: var(--muted); }
+  .repeat [data-show] { display: none; gap: 6px; align-items: center; flex-wrap: wrap; }
+  .repeat[data-mode=week] [data-show=week], .repeat[data-mode=month] [data-show=month], .repeat[data-mode=days] [data-show=days] { display: inline-flex; }
+  .repeat input[type=number] { width: 64px; }
+  .repeat label.inline { gap: 3px; }
+  #notice { display: none; margin-bottom: 12px; padding: 8px 12px; border-radius: 8px; border: 1px solid var(--border); background: var(--surface); color: var(--muted); }
+  /* Follow-ups grouped by project: a collapsed group shows its next step and anything high priority */
+  .filterbar { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; }
+  .group { margin-bottom: 12px; overflow: hidden; }
+  .ghead { display: flex; align-items: baseline; gap: 8px; padding: 9px 12px; border-bottom: 1px solid var(--border); flex-wrap: wrap; cursor: pointer; user-select: none; }
+  .ghead.static { cursor: default; }
+  .ghead .caret { color: var(--muted); width: 10px; }
+  .ghead .gname { font-weight: 600; }
+  .ghead select.gpri { font-size: 12px; padding: 0 4px; border-color: transparent; background: transparent; color: var(--muted); cursor: pointer; }
+  .ghead select.gpri:hover, .ghead select.gpri:focus { border-color: var(--border); }
+  .ghead select.gpri.pri-high { color: var(--danger); font-weight: 600; }
+  .group.pri-high .ghead { box-shadow: inset 3px 0 0 var(--danger); }
+  .ghead a { margin-left: auto; color: var(--accent); font-size: 12px; text-decoration: none; }
+  .ghead a:hover { text-decoration: underline; }
+  /* Sub-steps sit indented under their step, with a rail down the left. */
+  li.item.child { padding-left: 34px; background: linear-gradient(to right, transparent 21px, var(--border) 21px, var(--border) 23px, transparent 23px); }
+  li.kidmore { padding: 2px 12px 8px 66px; }
+  button.kidbadge { cursor: pointer; font: inherit; font-size: 11px; font-weight: 600; }
+  button.kidbadge.ready { --c: var(--good) !important; }
+  .stages { display: flex; flex-wrap: wrap; gap: 2px 12px; margin-top: 5px; font-size: 12px; color: var(--muted); }
+  .stages .full { color: var(--good); }
+  .stages b { font-weight: 600; color: var(--text); }
+  .stages .full b { color: inherit; }
+  .checklist { display: flex; flex-wrap: wrap; gap: 2px 14px; margin-top: 5px; font-size: 12.5px; }
+  .checklist label { display: inline-flex; align-items: center; gap: 5px; cursor: pointer; user-select: none; }
+  .checklist input[type=checkbox] { width: 13px !important; height: 13px !important; margin: 0 !important; }
+  .checklist .on span { text-decoration: line-through; color: var(--muted); }
+  .ctx { color: var(--muted); }
+  button.gmore { display: block; width: 100%; text-align: left; border: none; border-top: 1px solid var(--border); border-radius: 0; padding: 7px 12px 8px 44px; }
+  @media (max-width: 560px) { .actions { opacity: 1; } .meta a { max-width: 220px; } }
+
+  /* Matrix: importance (rows) x urgency (columns); cells numbered in the order to work through them */
+  body.wide main { max-width: 1180px; }
+  .mnow { padding: 12px 14px; margin-bottom: 14px; box-shadow: inset 3px 0 0 var(--c, var(--accent)); }
+  .mnow .title { font-size: 16px; margin: 2px 0; }
+  .matrix { display: grid; grid-template-columns: 64px repeat(3, minmax(0, 1fr)); gap: 8px; }
+  .maxis { font-size: 12px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; }
+  .maxis.col { padding: 0 4px; }
+  .maxis.col .sub { display: block; text-transform: none; letter-spacing: 0; font-weight: 400; }
+  .maxis.row { writing-mode: vertical-rl; transform: rotate(180deg); text-align: center; align-self: center; justify-self: center; }
+  .mcell { overflow: hidden; display: flex; flex-direction: column; min-height: 90px; }
+  .mhead { display: flex; align-items: baseline; gap: 8px; padding: 7px 10px; border-top: 3px solid var(--c);
+    background: color-mix(in srgb, var(--c) 9%, var(--surface)); border-bottom: 1px solid var(--border); }
+  .mnum { font-weight: 700; color: var(--c); font-size: 15px; }
+  .mact { font-weight: 600; }
+  .mhead .sub { margin-left: auto; }
+  .mhead .mwhere { display: none; }
+  .mhead .mnote { font-size: 12px; color: var(--muted); font-style: italic; }
+  .mcell.band-6 { --c: var(--danger); } .mcell.band-5 { --c: var(--cr); } .mcell.band-4 { --c: var(--accent); }
+  .mcell.band-3, .mcell.band-2 { --c: var(--muted); }
+  .mcell.empty-cell { opacity: .55; }
+  .mcell ul { max-height: 360px; overflow-y: auto; }
+  .matrix { align-items: start; }
+  .mcell li.item { padding: 8px 10px; grid-template-columns: 18px 1fr; }
+  .mcell li.empty { padding: 10px; font-size: 12px; }
+  .mctl { display: flex; gap: 6px; margin-top: 5px; flex-wrap: wrap; }
+  .mctl select, .mctl input { font-size: 12px; padding: 1px 4px; }
+  .mctl label.mdate { display: inline-flex; gap: 4px; align-items: center; font-size: 11px; color: var(--muted); }
+  .mctl .lift { font-size: 11px; color: var(--danger); align-self: center; }
+  .mctl .mgo { margin-left: auto; display: flex; gap: 4px; align-items: center; }
+  .mctl button { font-size: 12px; padding: 1px 8px; }
+  .mctl button.on { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); }
+  .mctl select.mpush, .mctl select.maimsel { color: var(--muted); }
+  .mctl select.maimsel { max-width: 150px; }
+  .mguide { margin-bottom: 14px; padding: 8px 12px; font-size: 13px; }
+  .mguide summary { cursor: pointer; color: var(--muted); font-weight: 600; user-select: none; }
+  .mguide-body { margin-top: 8px; display: grid; gap: 6px; }
+  .mguide-body .test { font-weight: 500; }
+  .mguide-body dl { display: grid; grid-template-columns: auto 1fr; gap: 4px 10px; margin: 0; }
+  .mguide-body dt { font-weight: 600; } .mguide-body dd { margin: 0; color: var(--muted); }
+  .mguide-body dt.high { color: var(--danger); }
+  @media (max-width: 760px) {
+    .matrix { display: flex; flex-direction: column; align-items: stretch; }
+    .maxis { display: none; }
+    .mcell { order: var(--n); }
+    .mhead .mwhere { display: inline; }
+  }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <nav class="tabs" role="tablist">
+      <button class="tab" role="tab" data-tab="yesterday"><span id="yesterdayName">Yesterday</span></button>
+      <button class="tab" role="tab" data-tab="today">Today<span class="n" id="todayCount"></span></button>
+      <button class="tab" role="tab" data-tab="tomorrow"><span id="tomorrowName">Tomorrow</span><span class="n" id="tomorrowCount"></span></button>
+      <button class="tab" role="tab" data-tab="followups">Follow-ups<span class="n" id="followCount"></span></button>
+      <button class="tab" role="tab" data-tab="matrix">Matrix<span class="n" id="matrixCount"></span></button>
+    </nav>
+    <span class="sub" id="summary"></span>
+  </header>
+  <div id="error"></div>
+  <div id="notice"></div>
+
+  <!-- Yesterday: what got done on the last day with activity -->
+  <section id="tab-yesterday" hidden>
+    <div class="histnav">
+      <button class="link" id="histPrev" aria-label="Earlier day">‹</button>
+      <div class="dayhead" id="histHead"></div>
+      <button class="link" id="histNext" aria-label="Later day">›</button>
+      <span style="flex:1"></span>
+      <button id="copyStandup">Copy for standup</button>
+    </div>
+    <p class="sub" id="histSub" style="margin:0 0 14px"></p>
+    <div id="histBody"></div>
+  </section>
+
+  <!-- Today: daily goals -->
+  <section id="tab-today" hidden>
+    <div class="dayhead" id="dayhead"></div>
+    <div class="progress"><div class="bar"><div class="fill" id="progressFill"></div></div><span class="label" id="progressLabel"></span></div>
+
+    <form id="addGoal" class="add card" autocomplete="off">
+      <div class="row">
+        <input name="title" placeholder="Add a goal for today… (Enter to save)" required>
+        <span data-slot="priority"></span>
+        <span data-slot="repeat"></span>
+      </div>
+    </form>
+
+    <div class="section"><h2>Routines</h2></div>
+    <ul id="routines" class="card"></ul>
+
+    <div class="section"><h2>Today</h2></div>
+    <ul id="goals" class="card"></ul>
+
+    <div id="pulledWrap" hidden>
+      <div class="section"><h2>From follow-ups</h2></div>
+      <ul id="pulled" class="card"></ul>
+    </div>
+
+    <div id="carriedWrap" hidden>
+      <div class="section">
+        <h2>Carried over</h2>
+        <button class="link" id="carryAll">Move all to today</button>
+      </div>
+      <ul id="carried" class="card"></ul>
+    </div>
+  </section>
+
+  <!-- Tomorrow: plan the next working day -->
+  <section id="tab-tomorrow" hidden>
+    <div class="dayhead" id="tomorrowHead"></div>
+    <p class="sub" id="tomorrowSub" style="margin:0 0 14px"></p>
+
+    <form id="addTomorrow" class="add card" autocomplete="off">
+      <div class="row">
+        <input name="title" placeholder="Plan a goal… (Enter to save)" required>
+        <span data-slot="priority"></span>
+      </div>
+    </form>
+
+    <ul id="tomorrowGoals" class="card"></ul>
+
+    <div id="repeatingWrap" hidden>
+      <div class="section"><h2>Repeating</h2></div>
+      <ul id="repeating" class="card"></ul>
+    </div>
+  </section>
+
+  <!-- Follow-ups -->
+  <section id="tab-followups" hidden>
+    <form id="add" class="add card" autocomplete="off">
+      <div class="row">
+        <select name="type" aria-label="Type"></select>
+        <input name="title" placeholder="Add a follow-up… (Enter to save)" required>
+        <span data-slot="priority"></span>
+        <button type="button" class="link" id="toggleMore">+ link / notes</button>
+      </div>
+      <div class="more">
+        <input name="link" placeholder="Link (PR, Jira ticket, pipeline…)">
+        <input name="project" list="projectList" placeholder="Project (blank = from the title, e.g. IWSUP-1234)">
+        <label class="inline">Due <input type="date" name="due"> <span class="sub">(optional deadline; drives urgency on the Matrix tab)</span></label>
+        <textarea name="notes" placeholder="Notes"></textarea>
+        <div><button class="primary">Add</button></div>
+      </div>
+    </form>
+
+    <div class="filterbar">
+      <div class="filters" id="filters"></div>
+      <button class="link" id="expandAll"></button>
+    </div>
+    <div id="open"></div>
+    <datalist id="projectList"></datalist>
+
+    <div class="section">
+      <h2 class="toggle" id="doneToggle">Done</h2>
+      <button class="link danger" id="clearDone">Clear done</button>
+    </div>
+    <ul id="done" class="card"></ul>
+  </section>
+
+  <!-- Matrix: importance x urgency -->
+  <section id="tab-matrix" hidden>
+    <div id="matrixNow"></div>
+    <form id="addMatrix" class="add card" autocomplete="off">
+      <div class="row">
+        <select name="type" aria-label="Type"></select>
+        <input name="title" placeholder="Add work… (Enter to save; it lands in its cell)" required>
+        <span data-slot="priority"></span>
+        <label class="inline" title="A real deadline">Due <input type="date" name="due" aria-label="Due date"></label>
+        <select name="aimsel" aria-label="Aim" title="Your own soft target: counts towards urgency but is never overdue"></select>
+        <input type="date" name="aim" hidden aria-label="Aim date">
+      </div>
+    </form>
+    <details class="mguide card" id="importanceGuide">
+      <summary>How to pick importance</summary>
+      <div class="mguide-body"></div>
+    </details>
+    <div class="matrix" id="matrix"></div>
+    <p class="sub" id="matrixSub" style="margin-top:14px"></p>
+  </section>
+</main>
+
+<script src="/schedule.js"></script>
+<script src="/projects.js"></script>
+<script src="/matrix.js"></script>
+<script>
+const COLORS = { Jira: 'var(--t-jira)', Action: 'var(--t-action)', People: 'var(--t-people)', Improvement: 'var(--t-improve)', Learning: 'var(--t-learn)', 'Personal Project': 'var(--t-personal)', Purchase: 'var(--t-purchase)', Other: 'var(--t-other)' };
+const pref = (k, v) => { try { if (v === undefined) return localStorage.getItem(k); localStorage.setItem(k, v); } catch {} };
+const state = {
+  items: [], routines: [], routineLog: {}, types: [], version: null, seen: new Set(),
+  tab: pref('tab') || 'today', filter: pref('filter') || 'All', showDone: pref('showDone') === '1',
+  expanded: new Set((() => { try { return JSON.parse(pref('expanded')) || []; } catch { return []; } })()),
+  kidsOpen: new Set((() => { try { return JSON.parse(pref('kidsOpen')) || []; } catch { return []; } })()), // steps showing all their sub-steps
+  editing: null, // "item:<id>" or "routine:<id>"
+  ticked: new Set(), // follow-ups ticked/unticked on this visit to the tab; they hold their place in their group
+  groupOrder: null, // project order as first shown on this visit, so cards don't move while you tick
+};
+
+const $ = (s) => document.querySelector(s);
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const localDate = () => new Date().toLocaleDateString('en-CA');
+// Next working day: Friday/Saturday plan for Monday.
+const nextWorkday = () => {
+  const d = new Date();
+  do d.setDate(d.getDate() + 1); while (d.getDay() === 0 || d.getDay() === 6);
+  return d.toLocaleDateString('en-CA');
+};
+const nextDayLabel = () => {
+  const n = new Date(nextWorkday() + 'T12:00'), t = new Date(); t.setDate(t.getDate() + 1);
+  return n.toDateString() === t.toDateString() ? 'Tomorrow' : n.toLocaleDateString('en-GB', { weekday: 'long' });
+};
+const prettyDate = (d, opts = { weekday: 'short', day: 'numeric', month: 'short' }) => new Date(d + 'T12:00').toLocaleDateString('en-GB', opts);
+
+async function api(method, path, body) {
+  const res = await fetch(path, { method, headers: { 'Content-Type': 'application/json' }, body: body && JSON.stringify(body) });
+  if (!res.ok) { const e = await res.json().catch(() => ({})); throw new Error(e.error || res.statusText); }
+  return res.status === 204 ? null : res.json();
+}
+function showError(e) { const el = $('#error'); el.textContent = e ? e.message || e : ''; el.style.display = e ? 'block' : 'none'; }
+
+async function refresh() {
+  try {
+    const data = await api('GET', '/api/todos');
+    const firstLoad = state.version === null;
+    const ids = [...data.items.map((i) => i.id), ...data.routines.map((r) => r.id)];
+    const fresh = ids.filter((id) => !state.seen.has(id));
+    ids.forEach((id) => state.seen.add(id));
+    Object.assign(state, { items: data.items, routines: data.routines, routineLog: data.routineLog, projects: data.projects || {}, types: data.types, version: data.version });
+    showError(null);
+    render(firstLoad ? [] : fresh);
+  } catch (e) { showError(e); }
+}
+
+let renderedDay = localDate();
+async function poll() {
+  if (state.editing || document.hidden) return;
+  if (renderedDay !== localDate()) return refresh(); // rolled past midnight
+  try {
+    const { version } = await api('GET', '/api/version');
+    if (version !== state.version) refresh();
+    else showError(null);
+  } catch { showError('Server not reachable — run start-todo.cmd'); }
+}
+
+function age(iso) {
+  const m = (Date.now() - new Date(iso)) / 60000;
+  if (m < 60) return `${Math.max(1, Math.round(m))}m`;
+  if (m < 1440) return `${Math.round(m / 60)}h`;
+  return `${Math.round(m / 1440)}d`;
+}
+
+// Priority and repeat controls, shared by the add forms and the edit forms.
+const PRI_LABEL = { high: 'High', normal: 'Normal', low: 'Low' };
+const priOf = Schedule.priorityOf;
+const priSelect = (p = 'normal') => `<select name="priority" aria-label="Priority" title="Priority">${
+  Schedule.PRIORITIES.map((x) => `<option value="${x}" ${x === p ? 'selected' : ''}>${PRI_LABEL[x]}</option>`).join('')}</select>`;
+const priBadge = (x) => ({ high: '<span class="badge" style="--c:var(--danger)">High</span>', low: '<span class="badge" style="--c:var(--muted)">Low</span>' })[priOf(x)] || '';
+// Due date badge on open items: red when overdue, amber when due today. Then the soft aim, which is
+// never red: amber once it's today or passed.
+function dueBadge(it) {
+  if (it.status !== 'open') return '';
+  const today = localDate();
+  let html = '';
+  if (it.due) {
+    const c = it.due < today ? 'var(--danger)' : it.due === today ? 'var(--cr)' : 'var(--muted)';
+    const text = it.due < today ? `Overdue · ${prettyDate(it.due)}` : it.due === today ? 'Due today' : `Due ${prettyDate(it.due)}`;
+    html += `<span class="badge" style="--c:${c}">${text}</span>`;
+  }
+  if (it.aim) {
+    const text = it.aim < today ? `Aim passed · ${prettyDate(it.aim)}` : it.aim === today ? 'Aim today' : `Aim ${prettyDate(it.aim)}`;
+    html += `<span class="badge" style="--c:${it.aim <= today ? 'var(--cr)' : 'var(--accent)'}" title="Your own soft target, not a deadline">${text}</span>`;
+  }
+  // Push: "pushed to" while it's waiting for that date; the running total of slipped days once there is one.
+  if (Matrix.isPushed(it, today)) html += `<span class="badge" style="--c:var(--muted)">Pushed to ${prettyDate(it.pushedUntil)}</span>`;
+  if (Matrix.isStale(it, today)) html += `<span class="badge" style="--c:var(--cr)" title="Its aim has slipped ${Matrix.STALE_PUSH_DAYS}+ days in total">Slipped ${it.pushedDays} days: chase or drop?</span>`;
+  else if (it.pushedDays) html += `<span class="sub" title="How far its aim has slipped in total">slipped ${it.pushedDays}d</span>`;
+  return html;
+}
+const WEEKDAYS = [[1, 'Mon'], [2, 'Tue'], [3, 'Wed'], [4, 'Thu'], [5, 'Fri'], [6, 'Sat'], [0, 'Sun']];
+
+function repeatMode(r) {
+  if (!r) return 'day';
+  return r.every === 'week' && r.days.join('') === '12345' ? 'weekdays' : r.every;
+}
+
+// once: offer "Today only" (a plain goal) as the first choice, for the Today add form.
+function repeatControls(r, once) {
+  const mode = once ? 'once' : repeatMode(r);
+  const choices = [once && ['once', 'Today only'], ['day', 'Every day'], ['weekdays', 'Weekdays'], ['week', 'Weekly on…'], ['month', 'Monthly on…'], ['days', 'Every N days…']].filter(Boolean);
+  const days = r?.every === 'week' ? r.days : [new Date().getDay()];
+  return `<span class="repeat" data-mode="${mode}">
+    <select name="repeat" aria-label="Repeat">${choices.map(([v, l]) => `<option value="${v}" ${v === mode ? 'selected' : ''}>${l}</option>`).join('')}</select>
+    <span data-show="week">${WEEKDAYS.map(([d, l]) => `<label class="inline"><input type="checkbox" name="wd" value="${d}" ${days.includes(d) ? 'checked' : ''}>${l}</label>`).join('')}</span>
+    <span data-show="month">day <input type="number" name="mday" min="1" max="31" value="${r?.day || new Date().getDate()}"></span>
+    <span data-show="days">every <input type="number" name="n" min="1" max="365" value="${r?.n || 14}"> days from <input type="date" name="from" value="${r?.from || localDate()}"></span>
+  </span>`;
+}
+
+// Reads the repeat controls into what the API takes; keeps a CLI-set "from" on weekly/monthly.
+function readRepeat(f, existing) {
+  const from = existing && existing.every !== 'days' ? existing.from : undefined;
+  switch (f.repeat.value) {
+    case 'day': return 'day';
+    case 'weekdays': return { every: 'week', days: [1, 2, 3, 4, 5], from };
+    case 'week': return { every: 'week', days: [...f.wd].filter((c) => c.checked).map((c) => Number(c.value)), from };
+    case 'month': return { every: 'month', day: Number(f.mday.value), from };
+    case 'days': return { every: 'days', n: Number(f.n.value), from: f.from.value };
+  }
+}
+
+let noticeTimer;
+function showNotice(text) {
+  const el = $('#notice');
+  el.textContent = text; el.style.display = 'block';
+  clearTimeout(noticeTimer);
+  noticeTimer = setTimeout(() => { el.style.display = 'none'; }, 8000);
+}
+
+// "Sub-step of" menu: any open step (not itself a sub-step), by project, its own project first. An item
+// with sub-steps of its own can't become one.
+function parentPicker(it) {
+  const kids = state.items.filter((i) => i.parent === it.id).length;
+  if (kids) return `<span class="sub">Has ${kids} sub-step${kids === 1 ? '' : 's'}, so it can't be a sub-step itself.</span>`;
+  const groups = Projects.group(state.items.filter((i) => i.list === 'followups'), state.projects, localDate());
+  const mine = groups.find((g) => g.items.includes(it));
+  const ordered = mine ? [mine, ...groups.filter((g) => g !== mine)] : groups;
+  const opts = ordered.map((g) => {
+    const steps = g.steps.filter((s) => s.id !== it.id && (s.status === 'open' || s.id === it.parent));
+    return steps.length ? `<optgroup label="${esc(g.label)}">${steps.map((s) => `<option value="${s.id}" ${s.id === it.parent ? 'selected' : ''}>${esc(Projects.stepTitle(s, g))}</option>`).join('')}</optgroup>` : '';
+  }).join('');
+  return `<label class="inline" style="flex:1 1 100%">Sub-step of <select name="parent" style="flex:1;min-width:0"><option value="">(none: a step of its own)</option>${opts}</select></label>`;
+}
+
+function editHtml(kind, it) {
+  const follow = kind === 'item' && it.list === 'followups';
+  return `<li class="item" data-kind="${kind}" data-id="${it.id}"><span></span><form class="edit">
+    <div class="row">${follow ? `<select name="type">${state.types.map((t) => `<option ${t === it.type ? 'selected' : ''}>${t}</option>`).join('')}</select>` : ''}
+    <input name="title" value="${esc(it.title)}" required>${priSelect(priOf(it))}</div>
+    ${kind === 'routine' ? `<div class="row">${repeatControls(it.repeat, false)}</div>` : ''}
+    ${follow ? `<input name="link" value="${esc(it.link)}" placeholder="Link">
+    <div class="row"><input name="project" list="projectList" value="${esc(it.project)}" placeholder="Project (blank = from the title)">
+    <input name="waiting" value="${esc(it.waiting)}" placeholder="Waiting on… (blank = not waiting)"><label class="inline" title="When to chase them: it comes back onto the Matrix that day. Blank when you start waiting = a working week out.">Chase <input type="date" name="chase" value="${esc(it.chase)}"></label></div>
+    <div class="row">${parentPicker(it)}</div>` : ''}
+    ${kind === 'item' ? `<div class="row"><label class="inline">Due <input type="date" name="due" value="${esc(it.due)}"> <span class="sub">(a real deadline)</span></label>
+    <label class="inline">Aim <input type="date" name="aim" value="${esc(it.aim)}"> <span class="sub">(your own soft target)</span></label></div>
+    <textarea name="notes" placeholder="Notes">${esc(it.notes)}</textarea>` : ''}
+    <div class="row"><button class="primary">Save</button><button type="button" data-act="cancel">Cancel</button></div>
+  </form><span></span></li>`;
+}
+
+// Waiting on someone: who, and when to chase; once that day comes it asks you to chase.
+function waitingBadge(it) {
+  return Projects.chaseDue(it, localDate())
+    ? `<span class="badge" style="--c:var(--danger)" title="Waiting since you set it; the chase date was ${esc(prettyDate(it.chase))}">Chase ${esc(it.waiting)}?</span>`
+    : `<span class="badge" style="--c:var(--cr)">Waiting on ${esc(it.waiting)}${it.chase ? ' · chase ' + esc(prettyDate(it.chase)) : ''}</span>`;
+}
+
+// Checklist lines inside an item (PR, CR, Jira admin...), tickable in place.
+function checklistHtml(it) {
+  if (!it.checklist || !it.checklist.length) return '';
+  return `<div class="checklist">${it.checklist.map((c, n) => `<label class="${c.done ? 'on' : ''}"><input type="checkbox" data-act="check" data-n="${n}" ${c.done ? 'checked' : ''}><span>${esc(c.text)}</span></label>`).join('')}</div>`;
+}
+const checkBadge = (it) => (Projects.checkProgress(it) ? `<span class="badge" style="--c:var(--muted)" title="Checklist lines done">☑ ${Projects.checkProgress(it)}</span>` : '');
+
+// How far each kind of sub-step has got ("Code change 17/17 · Raise PR 5/17 · CR 0/17"), when a step's
+// sub-steps are of several types.
+function stagesHtml(it, g) {
+  const st = g && g.kids ? Projects.stages(it, g.kids) : [];
+  return st.length ? `<div class="stages">${st.map((x) => `<span class="${x.done === x.total ? 'full' : ''}">${esc(x.label)} <b>${x.done}/${x.total}</b></span>`).join('')}</div>` : '';
+}
+
+// "3/17 sub-steps" on a step with sub-steps; a click shows or hides them all. Green once they're all done.
+function kidBadge(it, g) {
+  const p = g && g.kids ? Projects.progress(it, g.kids) : '';
+  if (!p) return '';
+  const [n, of] = p.split('/');
+  const ready = n === of && it.status === 'open';
+  return `<button class="badge kidbadge ${ready ? 'ready' : ''}" style="--c:var(--accent)" data-kids="${it.id}" title="${ready ? 'All its sub-steps are done: tick it off' : 'Show or hide all its sub-steps'}">${state.kidsOpen.has(it.id) ? '▾' : '▸'} ${p} sub-steps${ready ? ': tick it off?' : ''}</button>`;
+}
+
+// For a sub-step shown away from its step (Today, Matrix): "Staging · 01 · IWSUP-8009 App re-sizing".
+function contextLabel(it, g) {
+  const parent = g && g.up && g.up.get(it.id);
+  return [g && g.key ? g.label : '', parent ? Projects.stepTitle(parent, g) : ''].filter(Boolean).join(' · ');
+}
+
+// g: the project group the row is shown in (titles drop the prefix the group header already shows).
+// onToday: shown on the Today tab, where it can be taken back off. child: shown indented under its step.
+function followupHtml(it, g, onToday = false, child = false) {
+  if (state.editing === `item:${it.id}`) return editHtml('item', it);
+  const done = it.status === 'done';
+  let host = '';
+  try { const u = new URL(it.link); host = u.host + u.pathname.replace(/\/$/, ''); } catch { host = it.link; }
+  return `<li class="item ${done ? 'done' : ''} ${child ? 'child' : ''} pri-${priOf(it)}" data-kind="item" data-id="${it.id}">
+    <input type="checkbox" ${done ? 'checked' : ''} data-act="toggle" aria-label="Done">
+    <div>
+      <div class="title" title="${esc(it.title)}">${esc(Projects.stepTitle(it, g))}</div>
+      <div class="meta">
+        ${g && g.key && it === g.next && g.open.length > 1 ? '<span class="badge" style="--c:var(--accent)">Next</span>' : ''}${kidBadge(it, g)}${checkBadge(it)}${
+          it.waiting && !done ? waitingBadge(it) : ''}${
+          !onToday && it.plan && it.plan <= localDate() && !done ? '<span class="badge" style="--c:var(--accent)">On Today</span>' : ''}${
+          onToday && contextLabel(it, g) ? `<span>${esc(contextLabel(it, g))}</span>` : ''}${
+          onToday && it.plan < localDate() && !done ? `<span>pulled ${esc(prettyDate(it.plan))}</span>` : ''}${dueBadge(it)}${priBadge(it)}<span class="badge" style="--c:${COLORS[it.type] || COLORS.Other}">${esc(it.type)}</span>
+        <span class="${it.addedBy === 'claude' ? 'by-claude' : ''}" title="${esc(new Date(it.created).toLocaleString())}">${it.addedBy === 'claude' ? 'from Claude' : 'you'} · ${done && it.completed ? 'done ' + age(it.completed) + ' ago' : age(it.created)}</span>
+        ${it.link ? `<a href="${esc(it.link)}" target="_blank" rel="noopener">${esc(host)}</a>` : ''}
+      </div>
+      ${stagesHtml(it, g)}${checklistHtml(it)}
+      ${it.notes ? `<div class="notes">${esc(it.notes)}</div>` : ''}
+    </div>
+    <div class="actions">
+      ${onToday && !done ? '<button class="link" data-act="unpull" title="Take it off Today (it stays in Follow-ups)">Not today</button>' : ''}
+      <button class="link" data-act="edit">Edit</button>
+      <button class="link danger" data-act="delete">Delete</button>
+    </div>
+  </li>`;
+}
+
+function groupHtml(g) {
+  const loose = !g.key;
+  const filtered = state.filter !== 'All';
+  const expanded = loose || filtered || state.expanded.has(g.key);
+  const wanted = (i) => (filtered ? i.type === state.filter : expanded || i === g.next || priOf(i) === 'high' || Matrix.surfaces(i, localDate()));
+  // A step ticked on this visit stays put (struck through), so the next step can't slide under the pointer.
+  const live = (i) => i.status === 'open' || state.ticked.has(i.id);
+  // Sub-steps show under their step: all of them once its badge is clicked, otherwise the next one,
+  // high-priority ones and any pulled onto Today (or those of the filtered type). A step shows when it's wanted or has sub-steps showing.
+  const rows = [];
+  let hidden = 0;
+  for (const s of g.steps) {
+    const kids = (g.kids.get(s.id) || []).filter(live);
+    if (!live(s) && !kids.length) continue;
+    const kidWanted = (k) => state.ticked.has(k.id) || (filtered ? k.type === state.filter : state.kidsOpen.has(s.id) || k === g.next || priOf(k) === 'high' || Matrix.surfaces(k, localDate()));
+    const shownKids = kids.filter(kidWanted);
+    if (!(state.ticked.has(s.id) || (live(s) && wanted(s)) || shownKids.length || (kids.length && expanded && !filtered))) { hidden++; continue; }
+    rows.push(followupHtml(s, g), ...shownKids.map((k) => followupHtml(k, g, false, true)));
+    const more = kids.filter((k) => k.status === 'open' && !shownKids.includes(k)).length;
+    if (more && !filtered) rows.push(`<li class="kidmore"><button class="link" data-kids="${s.id}">+ ${more} more sub-step${more === 1 ? '' : 's'}</button></li>`);
+  }
+  if (!rows.length) return '';
+  if (filtered) hidden = 0;
+  const status = [`${g.done} of ${g.total} done`, g.waiting.length ? `waiting on ${g.waiting.join(', ')}` : ''].filter(Boolean).join(' · ');
+  const toggle = loose || filtered ? '' : 'data-toggle-group';
+  const pri = loose ? '' : `<select class="gpri pri-${g.priority}" data-project="${esc(g.key)}" aria-label="Project priority" title="Project priority (orders the projects)">${
+    Schedule.PRIORITIES.map((p) => `<option value="${p}" ${p === g.priority ? 'selected' : ''}>${PRI_LABEL[p]}</option>`).join('')}</select>`;
+  return `<section class="group card pri-${loose ? 'normal' : g.priority}" data-group="${esc(g.key)}">
+    <div class="ghead ${toggle ? '' : 'static'}" ${toggle}>
+      ${toggle ? `<span class="caret">${expanded ? '▾' : '▸'}</span>` : ''}
+      <span class="gname">${esc(g.label)}</span>${pri}<span class="sub">${loose ? `${g.open.length} open` : status}</span>
+      ${g.link ? `<a href="${esc(g.link)}" target="_blank" rel="noopener">Jira</a>` : ''}
+    </div>
+    <ul>${rows.join('')}</ul>
+    ${hidden ? `<button class="link gmore" data-toggle-group>+ ${hidden} more step${hidden === 1 ? '' : 's'}</button>` : ''}
+  </section>`;
+}
+
+// mode: "today" | "carried" (open, from an earlier day) | "planned" (dated after today)
+function goalHtml(it, mode) {
+  if (state.editing === `item:${it.id}`) return editHtml('item', it);
+  const done = it.status === 'done';
+  const carried = mode === 'carried';
+  const when = carried ? `from ${prettyDate(it.date)}` : mode === 'planned' && it.date !== nextWorkday() ? `for ${prettyDate(it.date)}` : '';
+  const meta = dueBadge(it) + priBadge(it) + [when, it.addedBy === 'claude' ? '<span class="by-claude">from Claude</span>' : ''].filter(Boolean).join(' · ');
+  const move = mode === 'planned'
+    ? '<button class="link keep" data-act="toToday">← Today</button>'
+    : `${carried ? '<button class="link keep" data-act="toToday">→ Today</button>' : ''}${done ? '' : `<button class="link" data-act="toTomorrow">→ ${esc(nextDayLabel())}</button>`}`;
+  return `<li class="item ${done ? 'done' : ''} pri-${priOf(it)}" data-kind="item" data-id="${it.id}">
+    <input type="checkbox" ${done ? 'checked' : ''} data-act="toggle" aria-label="Done">
+    <div>
+      <div class="title">${esc(it.title)}</div>
+      <div class="meta">${meta}</div>
+      ${it.notes ? `<div class="notes">${esc(it.notes)}</div>` : ''}
+    </div>
+    <div class="actions">
+      ${move}
+      <button class="link" data-act="edit">Edit</button>
+      <button class="link danger" data-act="delete">${carried ? 'Drop' : 'Delete'}</button>
+    </div>
+  </li>`;
+}
+
+// mode: "today" (due today) | "missed" (an earlier occurrence not yet ticked) | "upcoming" (Tomorrow tab list)
+function routineHtml(r, doneToday, mode = 'today', missed) {
+  if (state.editing === `routine:${r.id}`) return editHtml('routine', r);
+  const next = mode === 'upcoming' && Schedule.nextDue(r, Schedule.addDays(localDate(), 1));
+  const meta = priBadge(r) + [
+    r.repeat ? esc(Schedule.describe(r)) : '',
+    mode === 'missed' ? `due ${prettyDate(missed)}` : '',
+    next ? `next ${next === nextWorkday() ? nextDayLabel().toLowerCase() : prettyDate(next)}` : '',
+  ].filter(Boolean).join(' · ');
+  const box = mode === 'upcoming' ? '<span></span>' : `<input type="checkbox" ${doneToday ? 'checked' : ''} data-act="toggle" aria-label="Done today">`;
+  return `<li class="item ${doneToday ? 'done' : ''} pri-${priOf(r)}" data-kind="routine" data-id="${r.id}">
+    ${box}
+    <div><div class="title">${esc(r.title)}</div><div class="meta">${meta}</div></div>
+    <div class="actions">
+      <button class="link" data-act="edit">Edit</button>
+      <button class="link danger" data-act="delete">Remove</button>
+    </div>
+  </li>`;
+}
+
+// Everything finished, bucketed by the local day it was finished on.
+function activityByDay() {
+  const days = {};
+  const day = (d) => (days[d] ||= { goals: [], routines: [], followups: [] });
+  for (const i of state.items) {
+    if (i.status === 'done' && i.completed) day(new Date(i.completed).toLocaleDateString('en-CA'))[i.list === 'daily' ? 'goals' : 'followups'].push(i);
+  }
+  for (const [d, ids] of Object.entries(state.routineLog)) {
+    for (const id of ids) { const r = state.routines.find((x) => x.id === id); if (r) day(d).routines.push(r); }
+  }
+  return days;
+}
+
+function pastLabel(d) {
+  const y = new Date(); y.setDate(y.getDate() - 1);
+  if (d === y.toLocaleDateString('en-CA')) return 'Yesterday';
+  const ago = Math.round((new Date(localDate() + 'T12:00') - new Date(d + 'T12:00')) / 864e5);
+  return ago < 7 ? new Date(d + 'T12:00').toLocaleDateString('en-GB', { weekday: 'long' }) : prettyDate(d);
+}
+
+function histRow(it, kind) {
+  let meta = '';
+  if (kind === 'followups') {
+    let host = '';
+    try { const u = new URL(it.link); host = u.host + u.pathname.replace(/\/$/, ''); } catch { host = it.link; }
+    meta = `<span class="badge" style="--c:${COLORS[it.type] || COLORS.Other}">${esc(it.type)}</span>${it.link ? `<a href="${esc(it.link)}" target="_blank" rel="noopener">${esc(host)}</a>` : ''}`;
+  }
+  return `<li class="item"><span class="tick">✓</span><div><div class="title">${esc(it.title)}</div><div class="meta">${meta}</div></div><span></span></li>`;
+}
+
+function pastDays() {
+  const today = localDate();
+  const days = activityByDay();
+  return { days, list: Object.keys(days).filter((d) => d < today).sort() };
+}
+
+function selectedPastDay(list) {
+  return list.includes(state.histDay) ? state.histDay : list[list.length - 1];
+}
+
+function standupText() {
+  const { days, list } = pastDays();
+  const lines = [];
+  const d = selectedPastDay(list);
+  if (d) {
+    const a = days[d];
+    lines.push(`${pastLabel(d) === 'Yesterday' ? 'Yesterday' : prettyDate(d)}:`);
+    [...a.goals, ...a.followups, ...a.routines].forEach((i) => lines.push(`- ${i.title}`));
+  }
+  const today = localDate();
+  const plan = [
+    ...state.items.filter((i) => i.list === 'daily' && i.date <= today && (i.date === today || i.status === 'open')).sort(Schedule.byPriority),
+    ...state.routines.filter((r) => Schedule.isDue(r, today) || Schedule.missedSince(r, today, state.routineLog)).sort(Schedule.byPriority),
+  ];
+  if (plan.length) {
+    if (lines.length) lines.push('');
+    lines.push('Today:');
+    plan.forEach((i) => lines.push(`- ${i.title}`));
+  }
+  return lines.join('\n');
+}
+
+function renderHistory() {
+  const { days, list } = pastDays();
+  const d = selectedPastDay(list);
+  $('#yesterdayName').textContent = list.length ? pastLabel(list[list.length - 1]) : 'Yesterday';
+  const idx = list.indexOf(d);
+  $('#histPrev').disabled = idx <= 0;
+  $('#histNext').disabled = idx === -1 || idx >= list.length - 1;
+  if (!d) {
+    $('#histHead').textContent = 'Nothing yet';
+    $('#histSub').textContent = 'Finished goals, routines and follow-ups show up here the next day.';
+    $('#histBody').innerHTML = '';
+    return;
+  }
+  const a = days[d];
+  const n = a.goals.length + a.routines.length + a.followups.length;
+  const ago = Math.round((new Date(localDate() + 'T12:00') - new Date(d + 'T12:00')) / 864e5);
+  $('#histHead').textContent = prettyDate(d, { weekday: 'long', day: 'numeric', month: 'long' });
+  $('#histSub').textContent = `${n} thing${n === 1 ? '' : 's'} done${ago > 1 ? ` · ${ago} days ago` : ''}`;
+  const block = (title, items, kind) => items.length
+    ? `<div class="section"><h2>${title}</h2></div><ul class="card">${items.map((i) => histRow(i, kind)).join('')}</ul>` : '';
+  $('#histBody').innerHTML = block('Goals', a.goals, 'goals') + block('Follow-ups', a.followups, 'followups') + block('Routines', a.routines, 'routines');
+}
+
+// Matrix tab: priority (importance) and due date (urgency) are edited right on each card, so it doubles as a triage view.
+const URG_LABEL = { now: 'Now', soon: 'Soon', later: 'Later' };
+const URG_SUB = { now: 'overdue or due today', soon: `due within a week`, later: 'no deadline, or not soon' };
+
+function routineMatrixRow(e) {
+  const r = e.routine;
+  return `<li class="item pri-${e.importance}" data-kind="routine" data-id="${r.id}">
+    <input type="checkbox" data-act="toggle" aria-label="Done today">
+    <div>
+      <div class="title" title="${esc(r.title)}">${esc(r.title)}</div>
+      <div class="meta"><span class="badge" style="--c:var(--accent)">Routine</span><span>${esc(Schedule.describe(r))}${e.missed ? ` · due ${prettyDate(e.missed)}` : ''}</span></div>
+      <div class="mctl">
+        <select class="mpri" aria-label="Importance" title="${esc(Matrix.IMPORTANCE_GUIDE.test)}">${Schedule.PRIORITIES.map((p) => `<option value="${p}" ${p === priOf(r) ? 'selected' : ''}>${PRI_LABEL[p]}</option>`).join('')}</select>
+        <span class="mgo"><button class="on" data-act="noop" title="Routines are always on Today">✓ Today</button></span>
+      </div>
+    </div>
+  </li>`;
+}
+
+function matrixRow(e) {
+  if (e.routine) return routineMatrixRow(e);
+  const it = e.item, g = e.group && e.group.key ? e.group : null;
+  const kind = it.list === 'daily' ? 'Goal' : it.type;
+  const lifted = priOf(it) === e.importance ? ''
+    : e.parent && priOf(e.parent) === 'high' && !(g && g.priority === 'high') ? '<span class="lift" title="Its step is high priority">↑ step</span>'
+    : '<span class="lift" title="Its project is high priority">↑ project</span>';
+  const fromStep = e.inherited ? `<span class="badge" style="--c:var(--muted)" title="Its step's ${e.due !== (it.due || '') ? 'due date' : 'aim'}, which is earlier than its own">Step's ${e.due !== (it.due || '') ? 'due' : 'aim'} ${esc(prettyDate(e.due !== (it.due || '') ? e.due : e.aim))}</span>` : '';
+  const ctx = contextLabel(it, e.group);
+  const sub = e.group ? Projects.progress(it, e.group.kids) : '';
+  return `<li class="item pri-${e.importance}" data-kind="item" data-id="${it.id}">
+    <input type="checkbox" data-act="toggle" aria-label="Done">
+    <div>
+      <div class="title" title="${esc(it.title)}">${esc(e.group ? Projects.stepTitle(it, e.group) : it.title)}</div>
+      <div class="meta">${e.chase ? waitingBadge(it) : ''}${dueBadge(it)}${fromStep}${sub ? `<span class="badge" style="--c:var(--good)" title="All its sub-steps are done: tick it off">${sub} sub-steps: tick it off?</span>` : ''}${checkBadge(it)}<span class="badge" style="--c:${COLORS[kind] || 'var(--accent)'}">${esc(kind)}</span>${ctx ? `<span>${esc(ctx)}</span>` : ''}${
+        it.list === 'daily' && it.date < localDate() ? `<span>from ${prettyDate(it.date)}</span>` : ''}</div>
+      ${checklistHtml(it)}
+      <div class="mctl">
+        <select class="mpri" aria-label="Importance" title="${esc(Matrix.IMPORTANCE_GUIDE.test)}">${Schedule.PRIORITIES.map((p) => `<option value="${p}" ${p === priOf(it) ? 'selected' : ''}>${PRI_LABEL[p]}</option>`).join('')}</select>
+        <label class="mdate" title="A real deadline">Due <input type="date" class="mdue" value="${esc(it.due)}" aria-label="Due date"></label>
+        ${aimSelect(it)}${lifted}${e.chase ? '<button data-act="chased" title="You chased them: wait another working week">Chased</button><button data-act="notwaiting" title="They came back: no longer waiting">Got it</button>' : ''}
+        <span class="mgo">${e.pulledVia
+          ? `<button class="on" data-act="unpullstep" title="Its step is on Today: take the step off Today">✓ Today (step)</button>`
+          : e.pulled
+          ? `<button class="on" data-act="${it.list === 'daily' ? 'noop' : 'unpull'}" title="${it.list === 'daily' ? 'A goal for today' : 'Take it off Today'}">✓ Today</button>`
+          : '<button data-act="pull" title="Put it on Today">Pull</button>'}${pushSelect()}</span>
+      </div>
+    </div>
+  </li>`;
+}
+
+// Aim menu: coarse soft targets (this week / next week / this month), a date, or clear. The first option
+// shows the current aim. The hidden date box is for "Pick a date…".
+function aimSelect(it) {
+  const presets = Matrix.aimPresets(localDate());
+  return `<select class="maimsel" aria-label="Aim" title="Your own soft target: counts towards urgency but is never overdue. Pull sets one a week out.">
+    <option value="">${it.aim ? 'Aim ' + esc(prettyDate(it.aim)) : 'Aim…'}</option>
+    ${presets.map((p) => `<option value="${p.date}">${p.label} (${esc(prettyDate(p.date))})</option>`).join('')}
+    <option value="pick">Pick a date…</option>${it.aim ? '<option value="clear">Clear aim</option>' : ''}
+  </select><input type="date" class="maim" hidden value="${esc(it.aim)}" aria-label="Aim date">`;
+}
+
+// Push: hide a card until a date (or until its deadline turns soon, if that's sooner), or mark it waiting.
+const pushSelect = () => `<select class="mpush" aria-label="Push" title="Not now: hide it until…">
+  <option value="">Push…</option><option value="tomorrow">Tomorrow</option><option value="nextweek">Next week</option>
+  <option value="2w">In 2 weeks</option><option value="month">In a month</option><option value="pick">Pick a date…</option>
+  <option value="waiting">Waiting on someone…</option></select><input type="date" class="mpushdate" hidden aria-label="Push until">`;
+
+function pushTarget(choice) {
+  const today = localDate();
+  return { tomorrow: nextWorkday(), nextweek: Matrix.nextWeek(today), '2w': Schedule.addDays(today, 14), month: Schedule.addDays(today, 30) }[choice];
+}
+
+async function pushItem(id, until) {
+  const it = state.items.find((i) => i.id === id);
+  if (!until || until <= localDate()) return showError('Push to a date after today.');
+  // The server moves the aim to that date and adds the slip to the running total.
+  const saved = await api('PATCH', `/api/todos/${id}`, { push: until });
+  showNotice(`Pushed "${it.title}": aim moved to ${prettyDate(until)}. Slipped ${saved.pushedDays || 0} day${saved.pushedDays === 1 ? '' : 's'} in total.`);
+  await refresh();
+}
+
+function renderMatrix() {
+  const m = Matrix.build({ items: state.items, projects: state.projects, routines: state.routines, routineLog: state.routineLog }, localDate());
+  const cell = (c) => `<section class="mcell card band-${c.score} ${c.entries.length ? '' : 'empty-cell'}" style="--n:${c.order}">
+    <div class="mhead">${c.slot ? '' : `<span class="mnum">${c.n}</span>`}<span class="mact">${esc(c.action)}</span>
+      <span class="mwhere sub">${PRI_LABEL[c.importance]} · ${URG_LABEL[c.urgency]}</span>${c.slot ? '<span class="mnote" title="Important but not pressing: book time for it rather than queueing it">not in the work order</span>' : ''}<span class="sub">${c.entries.length || ''}</span></div>
+    <ul>${c.entries.length ? c.entries.map(matrixRow).join('') : '<li class="empty">Nothing here</li>'}</ul>
+  </section>`;
+  let html = '<span></span>' + Matrix.URGENCY.map((u) => `<div class="maxis col">${URG_LABEL[u]}<span class="sub">${URG_SUB[u]}</span></div>`).join('');
+  for (const imp of Matrix.IMPORTANCE) {
+    html += `<div class="maxis row">${PRI_LABEL[imp]}</div>` + m.grid.filter((c) => c.importance === imp).map(cell).join('');
+  }
+  $('#matrix').innerHTML = html;
+  fillAddAim();
+
+  // The slot cell never heads the queue: it gets a booked slot, so the banner just reminds you of it.
+  const four = m.slot.entries.length;
+  const now = m.now;
+  const slotNote = four
+    ? `<div class="sub" style="margin-top:4px">${four} important thing${four === 1 ? ' has' : 's have'} no near deadline: book a slot for ${four === 1 ? 'it' : 'them'} before ${four === 1 ? 'it becomes' : 'they become'} urgent.</div>` : '';
+  $('#matrixNow').innerHTML = now
+    ? `<div class="card mnow" style="--c:${now.cell.score >= 6 ? 'var(--danger)' : now.cell.score === 5 ? 'var(--cr)' : 'var(--accent)'}">
+        <span class="sub">Work on now · cell ${now.cell.n}, ${esc(now.cell.action.toLowerCase())}</span>
+        <div class="title">${esc(now.entry.item.title)}</div>${now.entry.parent ? `<div class="sub">Sub-step of ${esc(now.entry.parent.title)}${Projects.checkProgress(now.entry.item) ? ` · checklist ${Projects.checkProgress(now.entry.item)}` : ''}</div>` : ''}${slotNote}</div>`
+    : `<div class="card mnow"><span class="sub">Nothing to work on now.</span>${slotNote}</div>`;
+  $('#matrixSub').textContent = `Work through the cells in number order. Within a cell, cards with a real deadline come first (earliest first; a deadline beats any aim, however far it has slipped), then cards with neither, which still need an aim, then cards with an aim, soonest first. Importance is the priority (a step in a high-priority project counts as high); urgency comes from due dates (real deadlines) and aims (your own soft targets). Push what you can't act on yet: its aim moves to that date, so it drops to a later column, "work on now" skips it until then, and the days it has slipped add up (from ${Matrix.STALE_PUSH_DAYS} it asks whether to chase or drop it). Pull what you'll do today onto Today. Not shown: ${m.left.waiting} waiting on someone (each comes back on its chase date), ${m.left.laterSteps} later project steps, and goals planned for later days. Routines due today appear in Now until you tick them.`;
+  const pressing = m.grid.filter((c) => c.n && c.n <= 3).reduce((n, c) => n + c.entries.length, 0);
+  $('#matrixCount').textContent = pressing || '';
+  return m;
+}
+
+function render(fresh = []) {
+  const today = renderedDay = localDate();
+
+  // Today tab
+  // Lists sort high priority first; sorts are stable, so the later sort key wins and priority orders within it.
+  const doneRoutines = new Set(state.routineLog[today] || []);
+  const goals = state.items.filter((i) => i.list === 'daily');
+  // Pushed goals stay off Today until they come back (see matrix.js).
+  const todays = goals.filter((i) => i.date === today && !Matrix.isPushed(i, today)).sort(Schedule.byPriority).sort((a, b) => (a.status === 'done') - (b.status === 'done'));
+  const carried = goals.filter((i) => i.date < today && i.status === 'open' && !Matrix.isPushed(i, today)).sort((a, b) => a.date.localeCompare(b.date)).sort(Schedule.byPriority);
+  // Follow-ups pulled onto Today (from the Matrix tab); one pulled earlier stays until it's done or taken off.
+  const doneOn = (i) => i.completed && new Date(i.completed).toLocaleDateString('en-CA');
+  const pulled = state.items.filter((i) => i.list === 'followups' && !i.archived && i.plan && i.plan <= today
+    && (i.status === 'open' || doneOn(i) === today)).sort(Schedule.byPriority).sort((a, b) => (a.status === 'done') - (b.status === 'done'));
+  const groupOf = new Map(Projects.group(state.items.filter((i) => i.list === 'followups'), state.projects, localDate()).flatMap((g) => g.items.map((i) => [i.id, g])));
+  const dueRoutines = state.routines.filter((r) => Schedule.isDue(r, today)).sort(Schedule.byPriority);
+  const missed = state.routines.map((r) => [r, Schedule.missedSince(r, today, state.routineLog)]).filter(([, d]) => d)
+    .sort(([a], [b]) => Schedule.byPriority(a, b));
+  const total = dueRoutines.length + todays.length + pulled.length;
+  const doneCount = dueRoutines.filter((r) => doneRoutines.has(r.id)).length + [...todays, ...pulled].filter((i) => i.status === 'done').length;
+
+  $('#dayhead').textContent = prettyDate(today, { weekday: 'long', day: 'numeric', month: 'long' });
+  $('#progressFill').style.width = total ? `${(doneCount / total) * 100}%` : '0';
+  $('#progressLabel').textContent = total ? (doneCount === total ? `All ${total} done 🎉` : `${doneCount} of ${total} done`) : 'No goals yet';
+  $('#routines').innerHTML = dueRoutines.length
+    ? dueRoutines.map((r) => routineHtml(r, doneRoutines.has(r.id))).join('')
+    : `<li class="empty">${state.routines.length ? 'No routines due today.' : 'Pick "Every day" (or another repeat) when adding a goal to make it a routine, e.g. "Check support".'}</li>`;
+  $('#goals').innerHTML = todays.length ? todays.map((i) => goalHtml(i, 'today')).join('') : '<li class="empty">Nothing set for today yet.</li>';
+  $('#pulledWrap').hidden = !pulled.length;
+  $('#pulled').innerHTML = pulled.map((i) => followupHtml(i, groupOf.get(i.id), true)).join('');
+  $('#carriedWrap').hidden = !carried.length && !missed.length;
+  $('#carryAll').hidden = !carried.length;
+  $('#carried').innerHTML = missed.map(([r, d]) => routineHtml(r, doneRoutines.has(r.id), 'missed', d)).join('')
+    + carried.map((i) => goalHtml(i, 'carried')).join('');
+  $('#todayCount').textContent = total ? `${doneCount}/${total}` : '';
+
+  // Tomorrow tab: everything dated after today, next working day first
+  const next = nextWorkday();
+  const planned = goals.filter((i) => i.date > today)
+    .sort((a, b) => a.date.localeCompare(b.date) || Schedule.byPriority(a, b) || a.created.localeCompare(b.created));
+  const label = nextDayLabel();
+  const dueNext = state.routines.filter((r) => Schedule.isDue(r, next)).length;
+  $('#tomorrowName').textContent = label;
+  $('#tomorrowCount').textContent = planned.length || '';
+  $('#tomorrowHead').textContent = `${label === 'Tomorrow' ? 'Tomorrow · ' : ''}${prettyDate(next, { weekday: 'long', day: 'numeric', month: 'long' })}`;
+  $('#tomorrowSub').textContent = dueNext
+    ? `Plus ${dueNext} routine${dueNext > 1 ? 's' : ''} due that day. These move onto Today when the day comes.`
+    : 'These move onto Today when the day comes.';
+  $('#addTomorrow').elements.title.placeholder = `Plan a goal for ${label === 'Tomorrow' ? 'tomorrow' : label}… (Enter to save)`;
+  $('#tomorrowGoals').innerHTML = planned.length ? planned.map((i) => goalHtml(i, 'planned')).join('') : '<li class="empty">Nothing planned yet.</li>';
+  // Every non-daily repeat, soonest first, so ones not due today can still be found and edited.
+  const after = Schedule.addDays(today, 1);
+  const repeating = state.routines.filter((r) => r.repeat).sort(Schedule.byPriority)
+    .sort((a, b) => (Schedule.nextDue(a, after) || '9999').localeCompare(Schedule.nextDue(b, after) || '9999'));
+  $('#repeatingWrap').hidden = !repeating.length;
+  $('#repeating').innerHTML = repeating.map((r) => routineHtml(r, false, 'upcoming')).join('');
+
+  // Follow-ups tab: open items grouped by project; done items stay a flat list
+  const follow = state.items.filter((i) => i.list === 'followups' && !i.archived);
+  const groups = Projects.group(state.items.filter((i) => i.list === 'followups'), state.projects, localDate()).filter((g) => g.open.length || g.items.some((i) => state.ticked.has(i.id)));
+  if (!state.groupOrder) state.groupOrder = groups.map((g) => g.key);
+  for (const g of groups) if (!state.groupOrder.includes(g.key)) state.groupOrder.push(g.key);
+  groups.sort((a, b) => state.groupOrder.indexOf(a.key) - state.groupOrder.indexOf(b.key));
+  const byFilter = (i) => state.filter === 'All' || i.type === state.filter;
+  const open = follow.filter((i) => i.status === 'open').sort(Schedule.byPriority);
+  const done = follow.filter((i) => i.status === 'done').sort((a, b) => (b.completed || '').localeCompare(a.completed || ''));
+
+  $('#filters').innerHTML = ['All', ...state.types].map((t) => {
+    const n = t === 'All' ? open.length : open.filter((i) => i.type === t).length;
+    if (t !== 'All' && !n && state.filter !== t) return '';
+    return `<button class="chip ${state.filter === t ? 'on' : ''}" data-filter="${t}">${t} ${n}</button>`;
+  }).join('');
+  const groupsHtml = groups.map(groupHtml).join('');
+  $('#open').innerHTML = groupsHtml || `<ul class="card"><li class="empty">${open.length ? 'Nothing of this type.' : 'All clear.'}</li></ul>`;
+  const collapsible = groups.filter((g) => g.key && g.openSteps.length > 1);
+  const allOpen = collapsible.length && collapsible.every((g) => state.expanded.has(g.key));
+  $('#expandAll').hidden = state.filter !== 'All' || !collapsible.length;
+  $('#expandAll').textContent = allOpen ? 'Collapse all' : 'Expand all';
+  $('#projectList').innerHTML = groups.filter((g) => g.key).map((g) => `<option value="${esc(g.key)}">${esc(g.label)}</option>`).join('');
+  const shownDone = done.filter(byFilter);
+  $('#doneToggle').textContent = `${state.showDone ? '▾' : '▸'} Done (${shownDone.length})`;
+  $('#done').style.display = state.showDone && shownDone.length ? '' : 'none';
+  $('#done').innerHTML = state.showDone ? shownDone.map((i) => followupHtml(i)).join('') : '';
+  $('#clearDone').style.display = done.length ? '' : 'none';
+  $('#clearDone').title = 'Hides done items here; they stay in the Yesterday history';
+  $('#followCount').textContent = open.length || '';
+
+  // Chrome
+  document.querySelectorAll('.tab').forEach((t) => t.classList.toggle('on', t.dataset.tab === state.tab));
+  renderHistory();
+  $('#tab-yesterday').hidden = state.tab !== 'yesterday';
+  $('#tab-today').hidden = state.tab !== 'today';
+  $('#tab-tomorrow').hidden = state.tab !== 'tomorrow';
+  $('#tab-followups').hidden = state.tab !== 'followups';
+  $('#tab-matrix').hidden = state.tab !== 'matrix';
+  document.body.classList.toggle('wide', state.tab === 'matrix');
+  const m = renderMatrix();
+  const projectCount = groups.filter((g) => g.key).length;
+  $('#summary').textContent = state.tab === 'followups' ? `${open.length} open · ${projectCount} project${projectCount === 1 ? '' : 's'}`
+    : state.tab === 'matrix' ? `${m.total} in the grid${m.noAim ? ` · ${m.noAim} without an aim or deadline` : ''}${m.chase ? ` · ${m.chase} to chase` : ''}${m.stale ? ` · ${m.stale} to chase or drop` : ''}` : '';
+  document.title = `${total ? `${doneCount}/${total} · ` : ''}${open.length} follow-ups`;
+
+  fresh.forEach((id) => document.querySelector(`li[data-id="${id}"]`)?.classList.add('flash'));
+  document.querySelector('form.edit')?.elements.title.focus();
+}
+
+const TAB_FORMS = { yesterday: null, today: '#addGoal', tomorrow: '#addTomorrow', followups: '#add', matrix: null };
+function switchTab(tab) {
+  state.tab = tab in TAB_FORMS ? tab : 'today'; pref('tab', state.tab);
+  if (state.tab === 'yesterday') state.histDay = null; // always open on the most recent day
+  state.ticked.clear();
+  state.groupOrder = null;
+  render();
+  if (TAB_FORMS[state.tab]) $(TAB_FORMS[state.tab]).elements.title.focus();
+}
+
+// Yesterday tab: step between days that have activity, copy a standup summary
+function stepHistory(delta) {
+  const { list } = pastDays();
+  const i = list.indexOf(selectedPastDay(list)) + delta;
+  if (i >= 0 && i < list.length) { state.histDay = list[i]; render(); }
+}
+$('#histPrev').onclick = () => stepHistory(-1);
+$('#histNext').onclick = () => stepHistory(1);
+$('#copyStandup').onclick = async () => {
+  const text = standupText();
+  const btn = $('#copyStandup');
+  try { await navigator.clipboard.writeText(text); } catch {
+    const ta = Object.assign(document.createElement('textarea'), { value: text });
+    document.body.append(ta); ta.select(); document.execCommand('copy'); ta.remove();
+  }
+  btn.textContent = 'Copied ✓';
+  setTimeout(() => { btn.textContent = 'Copy for standup'; }, 1500);
+};
+
+// Plan a goal for the next working day
+const tomorrowForm = $('#addTomorrow');
+tomorrowForm.onsubmit = async (e) => {
+  e.preventDefault();
+  const f = tomorrowForm.elements;
+  try {
+    const item = await api('POST', '/api/todos', { list: 'daily', date: nextWorkday(), title: f.title.value, priority: f.priority.value });
+    state.seen.add(item.id);
+    f.title.value = '';
+    f.priority.value = 'normal';
+    await refresh();
+    f.title.focus();
+  } catch (err) { showError(err); }
+};
+
+// Add a daily goal / routine
+const goalForm = $('#addGoal');
+goalForm.onsubmit = async (e) => {
+  e.preventDefault();
+  const f = goalForm.elements;
+  try {
+    const routine = f.repeat.value !== 'once';
+    const created = routine
+      ? await api('POST', '/api/routines', { title: f.title.value, priority: f.priority.value, repeat: readRepeat(f) })
+      : await api('POST', '/api/todos', { list: 'daily', date: localDate(), title: f.title.value, priority: f.priority.value });
+    state.seen.add(created.id);
+    if (routine && !Schedule.isDue(created, localDate())) {
+      const next = Schedule.nextDue(created, localDate());
+      showNotice(`Added "${created.title}" (${Schedule.describe(created)}). Not due today, next ${next ? prettyDate(next) : 'never'}; it's listed under Repeating on the ${nextDayLabel()} tab.`);
+    }
+    f.title.value = '';
+    f.priority.value = 'normal';
+    f.repeat.value = 'once';
+    f.repeat.closest('.repeat').dataset.mode = 'once';
+    await refresh();
+    f.title.focus();
+  } catch (err) { showError(err); }
+};
+
+// Add a follow-up
+const addForm = $('#add');
+$('#toggleMore').onclick = () => { addForm.classList.toggle('expanded'); addForm.elements.link.focus(); };
+addForm.onsubmit = async (e) => {
+  e.preventDefault();
+  const f = addForm.elements;
+  try {
+    const item = await api('POST', '/api/todos', { list: 'followups', title: f.title.value, type: f.type.value, link: f.link.value, notes: f.notes.value, priority: f.priority.value, project: f.project.value, due: f.due.value });
+    state.seen.add(item.id);
+    f.title.value = f.link.value = f.notes.value = f.project.value = f.due.value = '';
+    f.priority.value = 'normal';
+    addForm.classList.remove('expanded');
+    await refresh();
+    f.title.focus();
+  } catch (err) { showError(err); }
+};
+// Add work from the Matrix tab: a follow-up with its importance, deadline and aim set up front, so it
+// goes straight into its cell. The aim presets depend on the date, so they're rebuilt on each render.
+const matrixForm = $('#addMatrix');
+function fillAddAim() {
+  const sel = matrixForm.elements.aimsel;
+  if (document.activeElement === sel) return;
+  const keep = sel.value;
+  sel.innerHTML = '<option value="">No aim</option>'
+    + Matrix.aimPresets(localDate()).map((p) => `<option value="${p.date}">Aim ${p.label.toLowerCase()} (${esc(prettyDate(p.date))})</option>`).join('')
+    + '<option value="pick">Aim for a date…</option>';
+  sel.value = [...sel.options].some((o) => o.value === keep) ? keep : '';
+}
+matrixForm.elements.aimsel.onchange = (e) => {
+  const box = matrixForm.elements.aim;
+  box.hidden = e.target.value !== 'pick';
+  if (!box.hidden) box.focus();
+};
+matrixForm.onsubmit = async (e) => {
+  e.preventDefault();
+  const f = matrixForm.elements;
+  const aim = f.aimsel.value === 'pick' ? f.aim.value : f.aimsel.value;
+  try {
+    const item = await api('POST', '/api/todos', { list: 'followups', title: f.title.value, type: f.type.value, priority: f.priority.value, due: f.due.value, aim });
+    state.seen.add(item.id);
+    f.title.value = f.due.value = f.aim.value = f.aimsel.value = '';
+    f.priority.value = 'normal';
+    f.aim.hidden = true;
+    await refresh();
+    // Say where it went. A step added to an existing project joins the end of its chain, so it may not be on the grid yet.
+    const m = Matrix.build({ items: state.items, projects: state.projects, routines: state.routines, routineLog: state.routineLog }, localDate());
+    const cell = m.grid.find((c) => c.entries.some((x) => x.item.id === item.id));
+    const card = $(`#matrix li[data-id="${item.id}"]`);
+    if (card) { card.classList.add('flash'); card.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); }
+    showNotice(cell
+      ? `Added "${item.title}" to ${cell.n ? `cell ${cell.n}, ${cell.action.toLowerCase()}` : 'Book a slot for it'}.`
+      : `Added "${item.title}". It's a later step of its project, so it joins the grid when the steps before it are done (see Follow-ups).`);
+    f.title.focus();
+  } catch (err) { showError(err); }
+};
+
+// The add forms have no submit button, so Enter in the title submits explicitly (implicit submit
+// stops working once a form has more than one text/number field, as the repeat controls add).
+for (const form of [addForm, goalForm, tomorrowForm, matrixForm]) {
+  form.elements.title.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); form.requestSubmit(); } });
+}
+// Show only the inputs for the chosen repeat schedule.
+document.addEventListener('change', (e) => {
+  if (e.target.name === 'repeat') e.target.closest('.repeat').dataset.mode = e.target.value;
+});
+// Project priority: saved straight away, but the cards keep their places until the tab is next opened.
+document.addEventListener('change', async (e) => {
+  if (!e.target.matches('select.gpri')) return;
+  const key = e.target.dataset.project;
+  try {
+    await api('PATCH', `/api/projects/${encodeURIComponent(key)}`, { priority: e.target.value });
+    showNotice(`${e.target.closest('.ghead').querySelector('.gname').textContent} is now ${PRI_LABEL[e.target.value].toLowerCase()} priority. Projects re-sort next time you open this tab.`);
+    await refresh();
+  } catch (err) { showError(err); }
+});
+
+// Matrix aim menu: a preset sets the aim straight away; "Pick a date" opens the date box.
+document.addEventListener('change', async (e) => {
+  if (!e.target.matches('.matrix select.maimsel')) return;
+  const li = e.target.closest('li[data-id]');
+  const v = e.target.value;
+  e.target.value = '';
+  if (!v) return;
+  if (v === 'pick') {
+    const box = li.querySelector('input.maim');
+    box.hidden = false; box.min = Schedule.addDays(localDate(), 1);
+    box.focus(); try { box.showPicker(); } catch {}
+    return;
+  }
+  try {
+    await api('PATCH', `/api/todos/${li.dataset.id}`, { aim: v === 'clear' ? '' : v });
+    await refresh();
+    document.querySelector(`.matrix li[data-id="${li.dataset.id}"]`)?.classList.add('flash');
+  } catch (err) { showError(err); }
+});
+
+// Matrix push menu: a preset date pushes straight away; "Pick a date" opens a date box; "Waiting" asks who.
+document.addEventListener('change', async (e) => {
+  const li = e.target.closest('.matrix li[data-id]');
+  if (!li) return;
+  const id = li.dataset.id;
+  try {
+    if (e.target.matches('select.mpush')) {
+      const choice = e.target.value;
+      e.target.value = '';
+      if (choice === 'pick') {
+        const box = li.querySelector('.mpushdate');
+        box.hidden = false; box.min = Schedule.addDays(localDate(), 1);
+        box.focus(); try { box.showPicker(); } catch {}
+      } else if (choice === 'waiting') {
+        const who = prompt('Waiting on who (or what)?');
+        if (who && who.trim()) {
+          const saved = await api('PATCH', `/api/todos/${id}`, { waiting: who.trim() });
+          showNotice(`Waiting on ${saved.waiting}: "${saved.title}" is off the grid and comes back on ${prettyDate(saved.chase)} to chase. Edit it to change the date.`);
+          await refresh();
+        }
+      } else if (choice) await pushItem(id, pushTarget(choice));
+    }
+    if (e.target.matches('input.mpushdate') && e.target.value >= '2000') await pushItem(id, e.target.value);
+  } catch (err) { showError(err); }
+});
+
+// Matrix cards: importance and due date save straight away and the card moves to its new cell.
+document.addEventListener('change', async (e) => {
+  if (!e.target.matches('.matrix select.mpri, .matrix input.mdue, .matrix input.maim')) return;
+  const rowLi = e.target.closest('li[data-id]');
+  const id = rowLi.dataset.id;
+  const v = e.target.value;
+  // While a date is being typed the input briefly holds years like 0002; wait for a real one.
+  if (!e.target.matches('.mpri') && v && v < '2000') return;
+  try {
+    await api('PATCH', `/api/${rowLi.dataset.kind === 'routine' ? 'routines' : 'todos'}/${id}`, e.target.matches('.mpri') ? { priority: v } : e.target.matches('.maim') ? { aim: v } : { due: v });
+    await refresh();
+    document.querySelector(`.matrix li[data-id="${id}"]`)?.classList.add('flash');
+  } catch (err) { showError(err); }
+});
+
+// Row actions (delegated)
+document.addEventListener('click', async (e) => {
+  const tab = e.target.closest('.tab');
+  if (tab) return switchTab(tab.dataset.tab);
+  const groupToggle = e.target.closest('[data-toggle-group]');
+  if (groupToggle && !e.target.closest('a, select')) {
+    const key = groupToggle.closest('[data-group]').dataset.group;
+    state.expanded.has(key) ? state.expanded.delete(key) : state.expanded.add(key);
+    pref('expanded', JSON.stringify([...state.expanded]));
+    return render();
+  }
+  const chip = e.target.closest('[data-filter]');
+  if (chip) { state.filter = chip.dataset.filter; pref('filter', state.filter); return render(); }
+  const kidsToggle = e.target.closest('[data-kids]');
+  if (kidsToggle) {
+    const sid = kidsToggle.dataset.kids;
+    state.kidsOpen.has(sid) ? state.kidsOpen.delete(sid) : state.kidsOpen.add(sid);
+    pref('kidsOpen', JSON.stringify([...state.kidsOpen]));
+    return render();
+  }
+  const act = e.target.dataset.act;
+  const li = e.target.closest('li[data-id]');
+  if (!act || !li) return;
+  const { id, kind } = li.dataset;
+  const item = kind === 'routine' ? state.routines.find((r) => r.id === id) : state.items.find((i) => i.id === id);
+  try {
+    if (act === 'edit') { state.editing = `${kind}:${id}`; return render(); }
+    if (act === 'cancel') { state.editing = null; return render(); }
+    if (kind === 'routine') {
+      if (act === 'toggle') await api('PATCH', `/api/routines/${id}`, { date: localDate(), done: e.target.checked });
+      if (act === 'delete' && confirm(`Stop doing "${item.title}" (${Schedule.describe(item).toLowerCase()})?`)) await api('DELETE', `/api/routines/${id}`);
+    } else {
+      // Sets what the box now shows (not a flip of the stored status), so a repeat click can't undo or skip ahead.
+      if (act === 'toggle') {
+        // A step with open sub-steps is ticked by hand only with them: ask first.
+        const openKids = state.items.filter((i) => i.parent === id && i.status === 'open').length;
+        if (e.target.checked && openKids && !confirm(`"${item.title}" still has ${openKids} open sub-step${openKids === 1 ? '' : 's'}. Tick ${openKids === 1 ? 'it' : 'them'} off too?`)) {
+          e.target.checked = false;
+          return;
+        }
+        state.ticked.add(id);
+        await api('PATCH', `/api/todos/${id}`, { status: e.target.checked ? 'done' : 'open', children: !!openKids });
+      }
+      if (act === 'check') await api('PATCH', `/api/todos/${id}`, { check: { n: Number(e.target.dataset.n), done: e.target.checked } });
+      if (act === 'toToday') await api('PATCH', `/api/todos/${id}`, { date: localDate() });
+      if (act === 'pull') {
+        // Pulling also sets a soft aim a week out (unless it has one, or a deadline sooner than that).
+        const aim = Matrix.aimForPull(item, localDate());
+        await api('PATCH', `/api/todos/${id}`, item.list === 'daily' ? { date: localDate(), plan: localDate(), pushedUntil: '', aim } : { plan: localDate(), pushedUntil: '', aim });
+      }
+      if (act === 'unpull') await api('PATCH', `/api/todos/${id}`, { plan: '' });
+      if (act === 'unpullstep' && item.parent) await api('PATCH', `/api/todos/${item.parent}`, { plan: '' });
+      if (act === 'chased') {
+        const chase = Matrix.addWorkdays(localDate(), Matrix.SOON_WORKDAYS);
+        await api('PATCH', `/api/todos/${id}`, { chase });
+        showNotice(`Still waiting on ${item.waiting}: "${item.title}" comes back on ${prettyDate(chase)} to chase again. Edit it to change the date.`);
+      }
+      if (act === 'notwaiting') await api('PATCH', `/api/todos/${id}`, { waiting: '' });
+      if (act === 'toTomorrow') await api('PATCH', `/api/todos/${id}`, { date: nextWorkday() });
+      if (act === 'delete' && confirm(`Delete "${item.title}"?`)) await api('DELETE', `/api/todos/${id}`);
+    }
+    await refresh();
+  } catch (err) { showError(err); }
+});
+
+document.addEventListener('submit', async (e) => {
+  if (!e.target.matches('form.edit')) return;
+  e.preventDefault();
+  const f = e.target.elements;
+  const { id, kind } = e.target.closest('li').dataset;
+  const patch = { title: f.title.value, priority: f.priority.value };
+  for (const k of ['type', 'link', 'notes', 'project', 'waiting', 'due', 'aim', 'parent']) if (f[k]) patch[k] = f[k].value;
+  // A blank chase box only clears a chase date that was there; otherwise the server picks a week out.
+  if (f.chase && (f.chase.value || state.items.find((i) => i.id === id)?.chase)) patch.chase = f.chase.value;
+  if (kind === 'routine') patch.repeat = readRepeat(f, state.routines.find((r) => r.id === id)?.repeat);
+  try {
+    await api('PATCH', `/api/${kind === 'routine' ? 'routines' : 'todos'}/${id}`, patch);
+    state.editing = null;
+    await refresh();
+  } catch (err) { showError(err); }
+});
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && state.editing) { state.editing = null; render(); } });
+
+$('#carryAll').onclick = async () => {
+  const today = localDate();
+  try {
+    for (const i of state.items.filter((i) => i.list === 'daily' && i.date < today && i.status === 'open')) {
+      await api('PATCH', `/api/todos/${i.id}`, { date: today });
+    }
+    await refresh();
+  } catch (err) { showError(err); }
+};
+$('#expandAll').onclick = () => {
+  const keys = Projects.group(state.items.filter((i) => i.list === 'followups'), state.projects, localDate()).filter((g) => g.key && g.openSteps.length > 1).map((g) => g.key);
+  const allOpen = keys.every((k) => state.expanded.has(k));
+  keys.forEach((k) => (allOpen ? state.expanded.delete(k) : state.expanded.add(k)));
+  pref('expanded', JSON.stringify([...state.expanded]));
+  render();
+};
+$('#doneToggle').onclick = () => { state.showDone = !state.showDone; pref('showDone', state.showDone ? '1' : '0'); render(); };
+$('#clearDone').onclick = async () => {
+  if (!confirm('Hide all done follow-ups? They stay in the Yesterday history.')) return;
+  try { await api('DELETE', '/api/todos?status=done'); await refresh(); } catch (err) { showError(err); }
+};
+
+(async () => {
+  await refresh();
+  addForm.elements.type.innerHTML = matrixForm.elements.type.innerHTML = state.types.map((t) => `<option${t === 'Other' ? ' selected' : ''}>${t}</option>`).join(''); // most work is Other
+  document.querySelectorAll('form.add [data-slot=priority]').forEach((s) => { s.outerHTML = priSelect(); });
+  goalForm.querySelector('[data-slot=repeat]').outerHTML = repeatControls(null, true);
+  const guide = Matrix.IMPORTANCE_GUIDE;
+  $('#importanceGuide .mguide-body').innerHTML = `<div class="test">${esc(guide.test)}</div><dl>${
+    Schedule.PRIORITIES.map((p) => `<dt class="${p}">${PRI_LABEL[p]}</dt><dd>${esc(guide[p])}</dd>`).join('')}</dl>`;
+  $('#importanceGuide').open = pref('guideOpen') !== '0';
+  $('#importanceGuide').addEventListener('toggle', (e) => pref('guideOpen', e.target.open ? '1' : '0'));
+  switchTab(state.tab);
+  setInterval(poll, 3000);
+  document.addEventListener('visibilitychange', poll);
+})();
+</script>
+</body>
+</html>
