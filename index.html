@@ -204,6 +204,7 @@
     button { min-height: 36px; }
     button.link { min-height: 34px; padding: 6px 8px; }
     .tab { min-height: 38px; }
+    form.add .addbtn { min-height: 40px; padding-left: 18px; padding-right: 18px; }
     .chip { min-height: 30px; padding: 4px 12px; }
     li.item { grid-template-columns: 28px 1fr auto; }
     li.item input[type=checkbox] { width: 22px; height: 22px; margin-top: 0; }
@@ -264,9 +265,10 @@
 
     <form id="addGoal" class="add card" autocomplete="off">
       <div class="row">
-        <input name="title" placeholder="Add a goal for today… (Enter to save)" required>
+        <input name="title" placeholder="Add a goal for today…" required>
         <span data-slot="priority"></span>
         <span data-slot="repeat"></span>
+        <button type="submit" class="primary addbtn">Add</button>
       </div>
     </form>
 
@@ -297,8 +299,9 @@
 
     <form id="addTomorrow" class="add card" autocomplete="off">
       <div class="row">
-        <input name="title" placeholder="Plan a goal… (Enter to save)" required>
+        <input name="title" placeholder="Plan a goal…" required>
         <span data-slot="priority"></span>
+        <button type="submit" class="primary addbtn">Add</button>
       </div>
     </form>
 
@@ -315,16 +318,16 @@
     <form id="add" class="add card" autocomplete="off">
       <div class="row">
         <select name="type" aria-label="Type"></select>
-        <input name="title" placeholder="Add a follow-up… (Enter to save)" required>
+        <input name="title" placeholder="Add a follow-up…" required>
         <span data-slot="priority"></span>
         <button type="button" class="link" id="toggleMore">+ link / notes</button>
+        <button type="submit" class="primary addbtn">Add</button>
       </div>
       <div class="more">
         <input name="link" placeholder="Link (PR, Jira ticket, pipeline…)">
         <input name="project" list="projectList" placeholder="Project (blank = from the title, e.g. IWSUP-1234)">
         <label class="inline">Due <input type="date" name="due"> <span class="sub">(optional deadline; drives urgency on the Matrix tab)</span></label>
         <textarea name="notes" placeholder="Notes"></textarea>
-        <div><button class="primary">Add</button></div>
       </div>
     </form>
 
@@ -348,11 +351,12 @@
     <form id="addMatrix" class="add card" autocomplete="off">
       <div class="row">
         <select name="type" aria-label="Type"></select>
-        <input name="title" placeholder="Add work… (Enter to save; it lands in its cell)" required>
+        <input name="title" placeholder="Add work… (lands in its cell)" required>
         <span data-slot="priority"></span>
         <label class="inline" title="A real deadline">Due <input type="date" name="due" aria-label="Due date"></label>
         <select name="aimsel" aria-label="Aim" title="Your own soft target: counts towards urgency but is never overdue"></select>
         <input type="date" name="aim" hidden aria-label="Aim date">
+        <button type="submit" class="primary addbtn">Add</button>
       </div>
     </form>
     <details class="mguide card" id="importanceGuide">
@@ -1150,10 +1154,18 @@ matrixForm.onsubmit = async (e) => {
   } catch (err) { showError(err); }
 };
 
-// The add forms have no submit button, so Enter in the title submits explicitly (implicit submit
-// stops working once a form has more than one text/number field, as the repeat controls add).
+// Enter in the title submits explicitly (implicit submit stops working once a form has more than one
+// text/number field, as the repeat and date controls add).
 for (const form of [addForm, goalForm, tomorrowForm, matrixForm]) {
   form.elements.title.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); form.requestSubmit(); } });
+  // Every add form also has a visible Add button (phone keyboards don't reliably send Enter). Ignore a second
+  // tap while the first is still being saved, so one tap can't make two items.
+  const save = form.onsubmit;
+  form.onsubmit = async (e) => {
+    if (form.dataset.busy) { e.preventDefault(); return; }
+    form.dataset.busy = '1';
+    try { return await save.call(form, e); } finally { delete form.dataset.busy; }
+  };
 }
 // Show only the inputs for the chosen repeat schedule.
 document.addEventListener('change', (e) => {
