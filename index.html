@@ -304,6 +304,37 @@
   li.item > form.edit { grid-column: 1 / -1; }
   li.item > span:empty { display: none; }
   #addMatrix .row > input[name=title] { flex: 1 1 180px; }
+
+  /* Export / Import / History */
+  .tools { display: flex; gap: 2px; align-items: center; }
+  .tools button.link { padding: 6px 8px; color: var(--muted); }
+  .tools button.link:hover { color: var(--text); }
+  dialog.wide { width: min(640px, calc(100vw - 24px)); }
+  dialog textarea { width: 100%; min-height: 160px; font: 12px/1.4 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+  dialog ol.steps { margin: 8px 0; padding-left: 20px; }
+  dialog ol.steps li { margin: 4px 0; }
+  .prompt { background: var(--surface-2, rgba(127,127,127,.08)); border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px; font-size: 13px; }
+  .changes h4 { margin: 14px 0 4px; font-size: 13px; }
+  .changes h4 .n { color: var(--muted); font-weight: 400; }
+  .changes ul { margin: 0; padding-left: 18px; font-size: 13px; }
+  .changes li { margin: 2px 0; overflow-wrap: anywhere; }
+  .changes li .d { color: var(--muted); }
+  .changes .warn h4 { color: var(--cr, #b45309); }
+  .changes .none { color: var(--muted); }
+  ul.history { list-style: none; margin: 10px 0 0; padding: 0; }
+  ul.history li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 10px; align-items: center; padding: 8px 0; border-top: 1px solid var(--border); }
+  ul.history .when { font-size: 12px; color: var(--muted); }
+  ul.history .msg { font-size: 13px; overflow-wrap: anywhere; }
+  ul.history .cur { font-size: 12px; color: var(--muted); }
+  .bar { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 12px; padding: 8px 12px; border-radius: 8px; border: 1px solid var(--border); background: var(--surface); }
+  .bar .grow { flex: 1 1 200px; }
+  #tokenWarn { border-color: var(--cr, #b45309); }
+  #undoBar { border-color: var(--accent, #2563eb); }
+  .dlgerr { color: var(--danger); }
+  @media (max-width: 700px) {
+    .headright { flex-wrap: wrap; width: 100%; justify-content: space-between; gap: 4px 10px; }
+    .headright #summary { flex: 1 1 100%; }
+  }
 </style>
 </head>
 <body class="wide">
@@ -315,11 +346,18 @@
     </nav>
     <span class="headright">
       <span class="sub" id="summary"></span>
+      <span class="tools">
+        <button class="link" id="exportBtn" title="Download a copy of your open list to give to Claude">Export</button>
+        <button class="link" id="importBtn" title="Bring Claude's reorganised list back in, with a preview first">Import</button>
+        <button class="link" id="historyBtn" title="Saved versions of your list: undo a change or go back to an earlier version">History</button>
+      </span>
       <button class="link" id="syncBadge" hidden aria-label="Sync settings"></button>
     </span>
   </header>
   <div id="error"></div>
   <div id="notice"></div>
+  <div class="bar" id="tokenWarn" hidden><span class="grow" id="tokenWarnText"></span><button id="tokenWarnFix">Update token</button><button class="link" id="tokenWarnHide">Not now</button></div>
+  <div class="bar" id="undoBar" hidden><span class="grow" id="undoText"></span><button id="undoBtn">Undo import</button><button class="link" id="undoHide" aria-label="Dismiss">Dismiss</button></div>
 
   <!-- Matrix: importance x urgency -->
   <section id="tab-matrix" hidden>
@@ -402,6 +440,7 @@
     <label>GitHub username <input name="owner" required autocapitalize="none" autocorrect="off" spellcheck="false"></label>
     <label>Data repo name <input name="repo" required value="todo-data" autocapitalize="none" autocorrect="off" spellcheck="false"></label>
     <label>Access token <input name="token" type="password" required placeholder="github_pat_…" autocapitalize="none" autocorrect="off" spellcheck="false" autocomplete="off"></label>
+    <label>Token expires on (optional: GitHub shows it when you create the token; used to remind you before it runs out) <input name="expires" type="date"></label>
     <details><summary>Advanced</summary>
       <label>Branch (blank = the repo's default) <input name="branch" autocapitalize="none" spellcheck="false"></label>
       <label>File path <input name="path" value="todo.json" autocapitalize="none" spellcheck="false"></label>
@@ -414,10 +453,78 @@
   </form>
 </dialog>
 
+<dialog id="exportDlg" class="wide" aria-labelledby="exportTitle">
+  <h2 id="exportTitle">Export for Claude</h2>
+  <p class="sub">A copy of your open tasks and routines (plus the last fortnight's finished work, for context), with instructions for Claude built into the file. Nothing in the app changes.</p>
+  <ol class="steps sub">
+    <li>Download the file (or copy it) and give it to Claude with what you want, for example:</li>
+  </ol>
+  <div class="prompt" id="exportPrompt">Here's my to-do list. Please reorganise it: [what you want, e.g. break the release into steps, set sensible aims, tidy importance]. Follow the rules in the file's "about" field and give me back the whole file as JSON.</div>
+  <ol class="steps sub" start="2">
+    <li>Bring Claude's reply back with <b>Import</b>. You'll see every change before anything is applied, and can undo it afterwards.</li>
+  </ol>
+  <p class="sub" id="exportInfo"></p>
+  <div class="btns">
+    <button class="primary" id="exportDownload">Download file</button>
+    <button id="exportShare" hidden>Share…</button>
+    <button id="exportCopy">Copy to clipboard</button>
+    <button id="exportCopyPrompt">Copy the prompt</button>
+    <button class="link" data-close>Close</button>
+  </div>
+  <p class="sub" id="exportMsg" role="status"></p>
+</dialog>
+
+<dialog id="importDlg" class="wide" aria-labelledby="importTitle">
+  <div id="importInput">
+    <h2 id="importTitle">Import from Claude</h2>
+    <p class="sub">Paste Claude's reply (the whole thing is fine; the app finds the list in it), or choose the file Claude gave you. Next you'll see exactly what would change.</p>
+    <textarea id="importText" placeholder="Paste here…" spellcheck="false" autocapitalize="none"></textarea>
+    <label>Or a file <input type="file" id="importFile" accept=".json,.txt,application/json,text/plain"></label>
+    <p class="sub dlgerr" id="importErr" role="alert"></p>
+    <div class="btns">
+      <button class="primary" id="importCheck">Preview changes</button>
+      <button class="link" data-close>Cancel</button>
+    </div>
+  </div>
+  <div id="importPreview" hidden>
+    <h2>Check the changes</h2>
+    <p class="sub" id="importSummary"></p>
+    <div class="changes" id="importChanges"></div>
+    <p class="sub dlgerr" id="importApplyErr" role="alert"></p>
+    <div class="btns">
+      <button class="primary" id="importApply">Apply</button>
+      <button id="importBack">Back</button>
+      <button class="link" data-close>Cancel</button>
+    </div>
+  </div>
+</dialog>
+
+<dialog id="historyDlg" class="wide" aria-labelledby="historyTitle">
+  <div id="historyListPane">
+    <h2 id="historyTitle">History</h2>
+    <p class="sub">Every save is kept as a version in your data repo. Going back makes a new version, so that can be undone too.</p>
+    <div class="btns"><button class="primary" id="historyUndo" hidden>Undo the last change</button><button class="link" data-close>Close</button></div>
+    <p class="sub" id="historyMsg" role="status"></p>
+    <ul class="history" id="historyList"></ul>
+  </div>
+  <div id="historyPreview" hidden>
+    <h2 id="restoreTitle">Go back</h2>
+    <p class="sub" id="restoreSummary"></p>
+    <div class="changes" id="restoreChanges"></div>
+    <p class="sub dlgerr" id="restoreErr" role="alert"></p>
+    <div class="btns">
+      <button class="primary" id="restoreApply">Restore</button>
+      <button id="restoreBack">Back</button>
+      <button class="link" data-close>Cancel</button>
+    </div>
+  </div>
+</dialog>
+
 <script src="./schedule.js"></script>
 <script src="./projects.js"></script>
 <script src="./matrix.js"></script>
 <script src="./store-web.js"></script>
+<script src="./exchange.js"></script>
 <script>
 const COLORS = { Jira: 'var(--t-jira)', Action: 'var(--t-action)', People: 'var(--t-people)', Improvement: 'var(--t-improve)', Learning: 'var(--t-learn)', 'Personal Project': 'var(--t-personal)', Purchase: 'var(--t-purchase)', Other: 'var(--t-other)' };
 const pref = (k, v) => { try { if (v === undefined) return localStorage.getItem('todo.pref.' + k); localStorage.setItem('todo.pref.' + k, v); } catch {} };
@@ -928,7 +1035,7 @@ calForm.onsubmit = async (e) => {
     const item = await api('POST', '/api/todos', { list: 'followups', title: f.title.value, type: f.type.value, priority: f.priority.value, due: state.calDay });
     state.seen.add(item.id);
     f.title.value = '';
-    f.priority.value = 'normal';
+    resetPriority(calForm);
     await refresh();
     f.title.focus();
   } catch (err) { showError(err); }
@@ -979,7 +1086,7 @@ matrixForm.onsubmit = async (e) => {
     const item = await api('POST', '/api/todos', { list: 'followups', title: f.title.value, type: f.type.value, priority: f.priority.value, due: f.due.value, aim });
     state.seen.add(item.id);
     f.title.value = f.due.value = f.aim.value = f.aimsel.value = '';
-    f.priority.value = 'normal';
+    resetPriority(matrixForm);
     f.aim.hidden = true;
     await refresh();
     // Say where it went. A step added to an existing project joins the end of its chain, so it may not be on the grid yet.
@@ -989,7 +1096,7 @@ matrixForm.onsubmit = async (e) => {
     if (card) { card.classList.add('flash'); card.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); }
     showNotice(cell
       ? `Added "${item.title}" to ${cell.n ? `cell ${cell.n}, ${cell.action.toLowerCase()}` : 'Book a slot for it'}.`
-      : `Added "${item.title}". It's a later step of its project, so it joins the grid when the steps before it are done (see Follow-ups).`);
+      : `Added "${item.title}". It's a later step of its project, so it joins the grid when the steps before it are done.`);
     f.title.focus();
   } catch (err) { showError(err); }
 };
@@ -1153,14 +1260,31 @@ function paintSync(st) {
   b.style.setProperty('--c', c);
   b.innerHTML = `<span class="dot"></span>${esc(t)}`;
   b.title = st.error || `${st.owner}/${st.repo}`;
+  paintTokenWarn(st);
   if (st.notice && st.notice !== lastSyncNotice) showNotice(st.notice);
   lastSyncNotice = st.notice || '';
   if (syncDlg.open && !syncView.hidden) paintSyncView(st);
 }
 function paintSyncView(st) {
   $('#syncStatus').textContent = `Connected to ${st.owner}/${st.repo}. ` + (st.error ? '' : st.syncing ? 'Saving…' : st.pending ? `${st.pending} change${st.pending === 1 ? '' : 's'} not saved yet${st.offline ? ' (offline)' : ''}.` : st.offline ? 'Offline: showing the last copy from this device.' : 'Everything is saved.');
+  if (st.tokenExpires) $('#syncStatus').textContent += ` Token expires ${prettyDate(st.tokenExpires, { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' })}.`;
   const p = $('#syncProblem'); p.textContent = st.error || ''; p.hidden = !st.error;
 }
+
+// Reminder before the GitHub token runs out (a fortnight ahead), so sync doesn't just stop one day.
+function paintTokenWarn(st) {
+  const bar = $('#tokenWarn');
+  const d = st && st.configured && st.tokenExpires;
+  const left = d ? Math.round((Date.parse(d + 'T12:00') - Date.parse(localDate() + 'T12:00')) / 864e5) : Infinity;
+  if (!(left <= 14) || pref('tokenWarnHidden') === localDate()) { bar.hidden = true; return; }
+  const when = prettyDate(d, { weekday: 'long', day: 'numeric', month: 'long' });
+  $('#tokenWarnText').textContent = left < 0 ? `Your GitHub token expired on ${when}, so changes can't be saved. Create a new token on GitHub (same settings) and enter it here.`
+    : left === 0 ? 'Your GitHub token expires today. Create a new one on GitHub (same settings) and enter it here so syncing keeps working.'
+    : `Your GitHub token expires in ${left} day${left === 1 ? '' : 's'} (${when}). Create a new one on GitHub (same settings) and enter it here before then.`;
+  bar.hidden = false;
+}
+$('#tokenWarnFix').onclick = () => openSync({ form: true });
+$('#tokenWarnHide').onclick = () => { pref('tokenWarnHidden', localDate()); $('#tokenWarn').hidden = true; }; // back tomorrow
 function openSync({ required = false, form = false } = {}) {
   syncRequired = required;
   const showForm = required || form || !TodoStore.configured();
@@ -1170,6 +1294,7 @@ function openSync({ required = false, form = false } = {}) {
   if (showForm) {
     const c = TodoStore.config();
     if (c) { syncForm.elements.owner.value = c.owner; syncForm.elements.repo.value = c.repo; syncForm.elements.branch.value = c.branch; syncForm.elements.path.value = c.path; }
+    syncForm.elements.expires.value = ''; // a new token has a new expiry
     syncForm.elements.token.value = '';
   } else paintSyncView(TodoStore.status());
   if (!syncDlg.open) syncDlg.showModal();
@@ -1179,7 +1304,7 @@ syncDlg.addEventListener('cancel', (e) => { if (syncRequired) e.preventDefault()
 syncForm.onsubmit = async (e) => {
   e.preventDefault();
   const f = syncForm.elements, btn = $('#syncConnect');
-  const c = { owner: f.owner.value, repo: f.repo.value, token: f.token.value, branch: f.branch.value, path: f.path.value || 'todo.json' };
+  const c = { owner: f.owner.value, repo: f.repo.value, token: f.token.value, branch: f.branch.value, path: f.path.value || 'todo.json', expires: f.expires.value };
   btn.disabled = true; syncMsg.className = 'sub'; syncMsg.textContent = 'Checking…';
   const r = await TodoStore.test(c);
   btn.disabled = false;
@@ -1207,6 +1332,210 @@ $('#syncOff').onclick = async () => {
 };
 if (window.TodoStore) TodoStore.subscribe(paintSync);
 
+function resetPriority(form) {
+  const p = form.elements.priority;
+  delete p.dataset.picked;
+  p.value = Exchange.defaultPriority(form.elements.type.value);
+}
+
+// ---------- Export / Import / History ----------
+// The list as it is now: the store's own copy in GitHub mode, the server's otherwise.
+async function currentList() {
+  if (!useServer) return TodoStore.snapshot();
+  const d = await api('GET', '/api/todos');
+  return { items: d.items, routines: d.routines, routineLog: d.routineLog, projects: d.projects || {}, types: d.types };
+}
+for (const b of document.querySelectorAll('dialog [data-close]')) b.onclick = () => b.closest('dialog').close();
+const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
+
+// Sections of changes for a preview. sections: [[heading, list]] where list is [{ title, detail }].
+function changesHtml(sections, warnings) {
+  const block = (h, list, cls = '') => {
+    if (!list || !list.length) return '';
+    const shown = list.slice(0, 60);
+    return `<div class="${cls}"><h4>${esc(h)} <span class="n">${list.length}</span></h4><ul>${shown.map((x) => typeof x === 'string'
+      ? `<li>${esc(x)}</li>`
+      : `<li>${esc(x.title)}${x.detail ? ` <span class="d">· ${esc(x.detail)}</span>` : ''}</li>`).join('')}${list.length > shown.length ? `<li class="none">and ${list.length - shown.length} more</li>` : ''}</ul></div>`;
+  };
+  const html = sections.map(([h, l]) => block(h, l)).join('') + block('Not imported', warnings, 'warn');
+  return html || '<p class="none">Nothing would change.</p>';
+}
+
+let exportText = '', exportName = '';
+$('#exportBtn').onclick = async () => {
+  try {
+    const data = await currentList();
+    const ex = Exchange.exportForClaude({ ...data, types: state.types.length ? state.types : data.types }, localDate());
+    exportText = JSON.stringify(ex, null, 2) + '\n';
+    exportName = `todo-for-claude-${localDate()}.json`;
+    $('#exportInfo').textContent = `${plural(ex.tasks.length, 'open task')}, ${plural(ex.routines.length, 'routine')}, ${ex.recentlyDone.length} recently done · ${Math.ceil(exportText.length / 1024)} KB`;
+    $('#exportMsg').textContent = '';
+    $('#exportShare').hidden = !(navigator.canShare && navigator.canShare({ files: [new File([exportText], exportName, { type: 'application/json' })] }));
+    $('#exportDlg').showModal();
+  } catch (e) { showError(e); }
+};
+$('#exportDownload').onclick = () => {
+  const url = URL.createObjectURL(new Blob([exportText], { type: 'application/json' }));
+  const a = Object.assign(document.createElement('a'), { href: url, download: exportName });
+  document.body.append(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 10000);
+  $('#exportMsg').textContent = `Saved as ${exportName}.`;
+};
+$('#exportShare').onclick = async () => {
+  try { await navigator.share({ files: [new File([exportText], exportName, { type: 'application/json' })], title: 'To-do list for Claude' }); }
+  catch (e) { if (e.name !== 'AbortError') $('#exportMsg').textContent = `Couldn't share: ${e.message}`; }
+};
+async function copyText(text, what) {
+  try { await navigator.clipboard.writeText(text); $('#exportMsg').textContent = `${what} copied.`; }
+  catch { $('#exportMsg').textContent = `Couldn't copy here. Use Download instead.`; }
+}
+$('#exportCopy').onclick = () => copyText(exportText, 'The list is');
+$('#exportCopyPrompt').onclick = () => copyText($('#exportPrompt').textContent, 'The prompt is');
+
+let importPlan = null;
+$('#importBtn').onclick = () => {
+  $('#importInput').hidden = false; $('#importPreview').hidden = true;
+  $('#importErr').textContent = ''; $('#importFile').value = '';
+  $('#importDlg').showModal();
+};
+$('#importFile').onchange = async (e) => {
+  const file = e.target.files[0];
+  if (file) { $('#importText').value = await file.text(); $('#importErr').textContent = ''; }
+};
+$('#importBack').onclick = () => { $('#importInput').hidden = false; $('#importPreview').hidden = true; };
+$('#importCheck').onclick = async () => {
+  $('#importErr').textContent = '';
+  try {
+    const imported = Exchange.parseImport($('#importText').value);
+    const current = await currentList();
+    importPlan = Exchange.planImport(current, imported, { today: localDate(), newId: newClientId, route: TodoStore.route, types: state.types });
+    const s = importPlan.summary;
+    $('#importChanges').innerHTML = changesHtml([
+      ['Add', s.added], ['Change', s.changed], ['Mark done', s.ticked], ['Reopen', s.reopened], ['Delete', s.deleted],
+      ['Add routine', s.routinesAdded], ['Change routine', s.routinesChanged], ['Remove routine', s.routinesDeleted],
+    ], s.warnings);
+    $('#importSummary').textContent = (importPlan.count ? `${plural(importPlan.count, 'change')} to apply.` : 'Nothing to change: the import matches your list.')
+      + (s.untouched ? ` ${plural(s.untouched, 'open task')} not in the file ${s.untouched === 1 ? 'is' : 'are'} left as ${s.untouched === 1 ? 'it is' : 'they are'}.` : '');
+    $('#importApply').disabled = !importPlan.count;
+    $('#importApplyErr').textContent = '';
+    $('#importInput').hidden = true; $('#importPreview').hidden = false;
+  } catch (e) { $('#importErr').textContent = e.message; }
+};
+const newClientId = () => Array.from(crypto.getRandomValues(new Uint8Array(3)), (b) => b.toString(16).padStart(2, '0')).join('');
+
+let undoSnapshot = null;
+$('#importApply').onclick = async () => {
+  const btn = $('#importApply');
+  if (!importPlan || btn.disabled) return;
+  btn.disabled = true;
+  const s = importPlan.summary;
+  const parts = [[s.added.length, 'added'], [s.changed.length, 'changed'], [s.ticked.length, 'done'], [s.reopened.length, 'reopened'], [s.deleted.length, 'deleted'],
+    [s.routinesAdded.length + s.routinesChanged.length + s.routinesDeleted.length, 'routine change']].filter(([n]) => n).map(([n, w]) => (w === 'routine change' ? plural(n, w) : `${n} ${w}`)).join(', ');
+  try {
+    const before = await currentList();
+    if (useServer) { for (const op of importPlan.ops) await api(op.method, op.path, op.body); }
+    else await TodoStore.batch(importPlan.ops, `Import from Claude: ${parts}`);
+    $('#importDlg').close();
+    $('#importText').value = '';
+    importPlan = null;
+    await refresh();
+    undoSnapshot = useServer ? null : before; // undo restores the whole list, which needs GitHub mode
+    $('#undoText').textContent = `Imported from Claude: ${parts}.`;
+    $('#undoBtn').hidden = !undoSnapshot;
+    $('#undoBar').hidden = false;
+  } catch (e) { $('#importApplyErr').textContent = e.message; }
+  finally { btn.disabled = false; }
+};
+$('#undoHide').onclick = () => { $('#undoBar').hidden = true; undoSnapshot = null; };
+$('#undoBtn').onclick = () => {
+  if (!undoSnapshot) return;
+  previewRestore(Promise.resolve(undoSnapshot), {
+    title: 'Undo the import', button: 'Undo import', label: 'Undo import from Claude',
+    intro: 'This puts the list back as it was just before the import. Anything you changed since then is undone too.',
+    done: () => { undoSnapshot = null; $('#undoBar').hidden = true; showNotice('Import undone.'); },
+  });
+};
+
+// History: the data repo's commits for todo.json, newest first.
+const when = (iso) => new Date(iso).toLocaleString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+let historyList = [];
+$('#historyBtn').onclick = async () => {
+  const dlg = $('#historyDlg');
+  $('#historyListPane').hidden = false; $('#historyPreview').hidden = true;
+  $('#historyList').innerHTML = ''; $('#historyUndo').hidden = true;
+  if (useServer) { $('#historyMsg').textContent = 'History comes from the GitHub data repo, so it only works in the GitHub-synced app, not the local server.'; dlg.showModal(); return; }
+  $('#historyMsg').textContent = 'Loading…';
+  dlg.showModal();
+  try {
+    await TodoStore.syncNow(); // so the newest version is your latest change
+    if (TodoStore.status().pending) throw new Error('Some changes on this device are not saved to GitHub yet, so history would be out of date. Try again when Sync shows Synced.');
+    historyList = await TodoStore.history(40);
+    $('#historyMsg').textContent = historyList.length ? '' : 'No saved versions yet.';
+    $('#historyList').innerHTML = historyList.map((c, i) => `<li><div><div class="when">${esc(when(c.date))}</div><div class="msg">${esc(c.message.split('\n')[0])}</div></div>${
+      i === 0 ? '<span class="cur">Current</span>' : `<button data-back="${i}" title="Make the list as it was right after this save">Go back to here</button>`}</li>`).join('');
+    if (historyList.length > 1) {
+      const b = $('#historyUndo');
+      b.hidden = false;
+      b.textContent = 'Undo the last change';
+    }
+  } catch (e) { $('#historyMsg').textContent = e.message; }
+};
+$('#historyUndo').onclick = () => {
+  const last = historyList[0], prev = historyList[1];
+  previewRestore(TodoStore.versionAt(prev.sha), {
+    title: 'Undo the last change', button: 'Undo', label: `Undo: ${last.message.split('\n')[0]}`.slice(0, 120),
+    intro: `Undoes "${last.message.split('\n')[0]}" (${when(last.date)}) by putting back the version before it.`,
+  });
+};
+$('#historyList').onclick = (e) => {
+  const b = e.target.closest('[data-back]');
+  if (!b) return;
+  const v = historyList[Number(b.dataset.back)];
+  previewRestore(TodoStore.versionAt(v.sha), {
+    title: `Go back to ${when(v.date)}`, button: 'Go back', label: `Go back to the version from ${when(v.date)}`,
+    intro: `Makes the list as it was right after "${v.message.split('\n')[0]}". Later changes are undone, and this can itself be undone from History.`,
+  });
+};
+$('#restoreBack').onclick = () => { $('#historyListPane').hidden = false; $('#historyPreview').hidden = true; if (!historyList.length) $('#historyDlg').close(); };
+
+// Shows what restoring `target` (a promise of a whole list) would change, then restores on confirm.
+let pendingRestore = null;
+async function previewRestore(targetPromise, o) {
+  const dlg = $('#historyDlg');
+  if (!dlg.open) { historyList = []; dlg.showModal(); }
+  $('#historyListPane').hidden = true; $('#historyPreview').hidden = false;
+  $('#restoreTitle').textContent = o.title;
+  $('#restoreApply').textContent = o.button;
+  $('#restoreApply').disabled = true;
+  $('#restoreErr').textContent = '';
+  $('#restoreSummary').textContent = 'Working out what would change…';
+  $('#restoreChanges').innerHTML = '';
+  try {
+    const [target, current] = await Promise.all([targetPromise, currentList()]);
+    const d = Exchange.diffLists(current, target);
+    $('#restoreSummary').textContent = `${o.intro} ${d.total ? `${plural(d.total, 'change')}:` : ''}`;
+    $('#restoreChanges').innerHTML = changesHtml([
+      ['Brought back', d.added], ['Removed', d.removed], ['Changed', d.changed], ['Marked done', d.ticked], ['Reopened', d.reopened],
+      ['Routines brought back', d.routinesAdded], ['Routines removed', d.routinesRemoved], ['Routines changed', d.routinesChanged],
+    ]);
+    pendingRestore = { target, o };
+    $('#restoreApply').disabled = !d.total;
+  } catch (e) { $('#restoreSummary').textContent = ''; $('#restoreErr').textContent = e.message; }
+}
+$('#restoreApply').onclick = async () => {
+  const btn = $('#restoreApply');
+  if (!pendingRestore || btn.disabled) return;
+  btn.disabled = true;
+  try {
+    await TodoStore.batch([{ method: 'PUT', path: '/api/data', body: pendingRestore.target }], pendingRestore.o.label);
+    const done = pendingRestore.o.done;
+    pendingRestore = null;
+    $('#historyDlg').close();
+    await refresh();
+    if (done) done(); else showNotice('Done. If that was a mistake, open History and undo it.');
+  } catch (e) { $('#restoreErr').textContent = e.message; btn.disabled = false; }
+};
+
 (async () => {
   await detectServer();
   if (!useServer && !TodoStore.configured()) await openSync({ required: true }); // first visit on this device
@@ -1216,6 +1545,12 @@ if (window.TodoStore) TodoStore.subscribe(paintSync);
   matrixForm.elements.type.innerHTML = calForm.elements.type.innerHTML = types.map((t) => `<option${t === 'Other' ? ' selected' : ''}>${t}</option>`).join(''); // most work is Other
   document.querySelectorAll('form.add [data-slot=priority], #calAdd [data-slot=priority]').forEach((s) => { s.outerHTML = priSelect(); });
   matrixForm.querySelector('[data-slot=repeat]').outerHTML = repeatControls(null, 'Does not repeat');
+  for (const form of [matrixForm, calForm]) {
+    // Importance follows the type (Purchase and Personal Project start Low) until you pick one yourself.
+    form.elements.type.addEventListener('change', () => { if (!form.elements.priority.dataset.picked) form.elements.priority.value = Exchange.defaultPriority(form.elements.type.value); });
+    form.elements.priority.addEventListener('change', () => { form.elements.priority.dataset.picked = '1'; });
+    resetPriority(form);
+  }
   const guide = Matrix.IMPORTANCE_GUIDE;
   $('#importanceGuide .mguide-body').innerHTML = `<div class="test">${esc(guide.test)}</div><dl>${
     Schedule.PRIORITIES.map((p) => `<dt class="${p}">${PRI_LABEL[p]}</dt><dd>${esc(guide[p])}</dd>`).join('')}</dl>`;

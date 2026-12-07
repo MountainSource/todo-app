@@ -294,6 +294,15 @@ function setProjectPriority(data, key, priority) {
     const url = new URL(rawPath, 'http://local');
     const p = url.pathname;
     let m;
+    if (p === '/api/data' && method === 'PUT') {
+      // Replaces the whole list (restoring an earlier version, or undoing an import). Replayed like any other
+      // edit, so it also wins over whatever another device saved in between: that's what restoring means.
+      if (!body || !Array.isArray(body.items)) throw new Error('a restore needs a whole todo list');
+      const next = normalize(clone(body));
+      for (const k of Object.keys(data)) delete data[k];
+      Object.assign(data, next);
+      return { items: data.items.length, routines: data.routines.length };
+    }
     if ((m = p.match(/^\/api\/projects\/(.+)$/)) && method === 'PATCH') {
       return setProjectPriority(data, decodeURIComponent(m[1]), body.priority);
     }
@@ -344,6 +353,41 @@ function setProjectPriority(data, key, priority) {
   };
   const fromB64 = (b) => new TextDecoder().decode(Uint8Array.from(atob(b.replace(/\s/g, '')), (c) => c.charCodeAt(0)));
   const mkErr = (message, extra) => Object.assign(new Error(message), extra);
+  const short = (t) => { t = String(t || '').trim(); return t.length > 50 ? t.slice(0, 49) + '…' : t; };
+
+  // A one-line description of an edit, for the commit message, so the repo history (and the app's
+  // History list) says what happened rather than "Update todo.json".
+  function describeOp(data, method, path, body) {
+    body = body || {};
+    const p = new URL(path, 'http://local').pathname;
+    let m;
+    const title = (list, id) => { const x = (data[list] || []).find((i) => i.id === id); return x ? `"${short(x.title)}"` : 'an item'; };
+    if ((m = p.match(/^\/api\/todos\/([\w-]+)$/))) {
+      const t = title('items', m[1]);
+      if (method === 'DELETE') return `Delete ${t}`;
+      if (body.status === 'done') return `Tick ${t}`;
+      if (body.status === 'open') return `Untick ${t}`;
+      return `Edit ${t}`;
+    }
+    if (p === '/api/todos' && method === 'POST') return `Add "${short(body.title)}"`;
+    if ((m = p.match(/^\/api\/routines\/([\w-]+)$/))) {
+      const t = title('routines', m[1]);
+      if (method === 'DELETE') return `Remove routine ${t}`;
+      if ('done' in body) return `${body.done ? 'Tick' : 'Untick'} routine ${t}`;
+      return `Edit routine ${t}`;
+    }
+    if (p === '/api/routines' && method === 'POST') return `Add routine "${short(body.title)}"`;
+    if (p.startsWith('/api/projects/')) return `Set project importance`;
+    if (p === '/api/data') return 'Restore an earlier version';
+    return 'Update';
+  }
+
+  // Commit message for a batch of edits: their labels, in order, each said once.
+  function commitMessage(ops) {
+    const labels = [...new Set(ops.map((o) => o.label || 'Update'))];
+    const head = labels.slice(0, 3).join('; ');
+    return labels.length > 3 ? `${head}; and ${labels.length - 3} more` : head;
+  }
 
   function create(opts = {}) {
     const fetchImpl = opts.fetch || ((...a) => globalThis.fetch(...a));
@@ -361,6 +405,7 @@ function setProjectPriority(data, key, priority) {
 
     let cfg = readJSON(KEY_CFG); // { owner, repo, token, branch?, path }
     let cache = readJSON(KEY_CACHE) || {};
+    if (cfg && cfg.expires === undefined) cfg.expires = '';
     cache.pending = Array.isArray(cache.pending) ? cache.pending : [];
     cache.base = cache.base || null;
     let view = null;          // base + pending, built on first use
@@ -373,13 +418,25 @@ function setProjectPriority(data, key, priority) {
     let checkedOnce = false;
     const listeners = new Set();
 
-    const persist = () => writeJSON(KEY_CACHE, { base: cache.base, sha: cache.sha || null, etag: cache.etag || null, pending: cache.pending });
-    const status = () => ({ configured: !!cfg, owner: cfg && cfg.owner, repo: cfg && cfg.repo, pending: cache.pending.length, syncing, offline, error: lastError, notice });
+    const persist = () => writeJSON(KEY_CACHE, { base: cache.base, sha: cache.sha || null, etag: cache.etag || null, pending: cache.pending, tokenExpires: cache.tokenExpires || null });
+    // tokenExpires: "YYYY-MM-DD", from GitHub's response header when the browser lets us read it, else as
+    // typed in Sync settings.
+    const tokenExpires = () => (cfg && (cache.tokenExpires || cfg.expires)) || '';
+    const status = () => ({ configured: !!cfg, owner: cfg && cfg.owner, repo: cfg && cfg.repo, pending: cache.pending.length, syncing, offline, error: lastError, notice, tokenExpires: tokenExpires() });
     const emit = () => { for (const f of listeners) { try { f(status()); } catch { /* a listener's problem is its own */ } } };
     const version = () => `v${seq}`; // moves only when what the page would show has changed
 
     const headers = (c = cfg) => ({ Authorization: `Bearer ${c.token}`, Accept: 'application/vnd.github+json' });
     const fileUrl = (c = cfg) => `${API}/repos/${encodeURIComponent(c.owner)}/${encodeURIComponent(c.repo)}/contents/${(c.path || 'todo.json').split('/').map(encodeURIComponent).join('/')}`;
+
+    // GitHub-Authentication-Token-Expiration: "2027-03-01 09:00:00 UTC" (absent for tokens that never expire,
+    // or when the browser isn't allowed to read it).
+    function noteExpiry(res) {
+      let h = '';
+      try { h = res.headers.get('github-authentication-token-expiration') || ''; } catch { /* no headers */ }
+      const d = h.match(/^\d{4}-\d{2}-\d{2}/);
+      if (d && d[0] !== cache.tokenExpires) { cache.tokenExpires = d[0]; persist(); }
+    }
 
     async function ghError(res) {
       let msg = '';
@@ -405,6 +462,7 @@ function setProjectPriority(data, key, priority) {
       if (conditional && cache.etag && cache.base) h['If-None-Match'] = cache.etag;
       const url = fileUrl() + (cfg.branch ? `?ref=${encodeURIComponent(cfg.branch)}` : '');
       const res = await fetchImpl(url, { headers: h, cache: 'no-store' });
+      noteExpiry(res);
       if (res.status === 304) return false;
       if (!res.ok) throw await ghError(res);
       const json = await res.json();
@@ -442,6 +500,7 @@ function setProjectPriority(data, key, priority) {
         throw mkErr(`GitHub could not save the file (422): ${msg}`);
       }
       if (!res.ok) throw await ghError(res);
+      noteExpiry(res);
       const j = await res.json();
       return { sha: j.content && j.content.sha };
     }
@@ -460,7 +519,7 @@ function setProjectPriority(data, key, priority) {
           if (!cache.base) await pull(false);
           const ops = cache.pending.slice();
           const { data } = replay(cache.base, ops);
-          const res = await put(data, cache.sha, `Update todo.json (${ops.length} change${ops.length === 1 ? '' : 's'})`);
+          const res = await put(data, cache.sha, commitMessage(ops));
           if (res.conflict) {
             if (++conflicts > 4) throw mkErr('Could not save: todo.json keeps changing on another device. Try again in a moment.');
             await pull(false); // newer copy from GitHub; its sha changes, and pending is replayed on top
@@ -510,7 +569,7 @@ function setProjectPriority(data, key, priority) {
     }
 
     // Same shape as the page's fetch-based api(): returns what the server would have sent, or throws.
-    async function request(method, path, body) {
+    async function request(method, path, body, label) {
       const p = new URL(path, 'http://local').pathname;
       if (method === 'GET' && p === '/api/version') { await ensureLoaded(); return { version: await checkRemote() }; }
       await ensureLoaded();
@@ -521,14 +580,62 @@ function setProjectPriority(data, key, priority) {
       notice = '';
       if (method === 'POST') body = { ...(body || {}), id: (body && body.id) || newId() }; // fixed now so a replay keeps the same id
       const draft = clone(view);
+      label = label || describeOp(view, method, path, body);
       const result = route(draft, method, path, body); // throws like the server would; nothing is queued then
       view = draft;
-      cache.pending.push({ method, path, body });
+      cache.pending.push({ method, path, body, label });
       seq++;
       persist();
       emit();
       scheduleFlush();
       return result === undefined || result === null ? null : clone(result);
+    }
+
+    // Several edits as one: all apply or none do (the first that fails is thrown, naming it). They save in one
+    // commit labelled `label`. ops: [{ method, path, body, what? }], POST bodies with their ids already fixed.
+    async function batch(ops, label) {
+      await ensureLoaded();
+      notice = '';
+      let draft = clone(view);
+      const queued = [];
+      for (const op of ops) {
+        const body = op.method === 'POST' ? { ...(op.body || {}), id: (op.body && op.body.id) || newId() } : op.body;
+        try { route(draft, op.method, op.path, body); }
+        catch (e) { throw mkErr(`${op.what || describeOp(draft, op.method, op.path, body)}: ${e.message}`); }
+        queued.push({ method: op.method, path: op.path, body, label: label || describeOp(view, op.method, op.path, body) });
+      }
+      view = draft;
+      cache.pending.push(...queued);
+      seq++;
+      persist();
+      emit();
+      scheduleFlush();
+      return queued.length;
+    }
+
+    // A copy of the list as this device sees it now (for undo).
+    async function snapshot() { await ensureLoaded(); return clone(view); }
+
+    // Saved versions of todo.json, newest first: [{ sha, date, message }]. Each save from the app is one.
+    async function history(limit = 40) {
+      if (!cfg) throw mkErr('Not connected to GitHub.');
+      const q = new URLSearchParams({ path: cfg.path || 'todo.json', per_page: String(limit) });
+      if (cfg.branch) q.set('sha', cfg.branch);
+      const res = await fetchImpl(`${API}/repos/${encodeURIComponent(cfg.owner)}/${encodeURIComponent(cfg.repo)}/commits?${q}`, { headers: headers(), cache: 'no-store' });
+      if (!res.ok) throw await ghError(res);
+      noteExpiry(res);
+      return (await res.json()).map((c) => ({ sha: c.sha, date: (c.commit && (c.commit.committer || c.commit.author) || {}).date || '', message: (c.commit && c.commit.message) || '' }));
+    }
+
+    // The list as it was saved in one version (a commit sha from history()).
+    async function versionAt(sha) {
+      const res = await fetchImpl(`${fileUrl()}?ref=${encodeURIComponent(sha)}`, { headers: headers(), cache: 'no-store' });
+      if (!res.ok) throw await ghError(res);
+      const json = await res.json();
+      if (json.encoding !== 'base64') throw mkErr('That version is over 1 MB, which the GitHub contents API will not return in full.');
+      const text = fromB64(json.content || '');
+      try { return normalize(text.trim() ? JSON.parse(text) : {}); }
+      catch (e) { throw mkErr(`That version of todo.json is not valid JSON (${e.message}).`); }
     }
 
     // Checks a connection without saving it. Returns { ok, message }.
@@ -551,12 +658,13 @@ function setProjectPriority(data, key, priority) {
     }
 
     function setConfig(c) {
-      const next = { owner: c.owner.trim(), repo: c.repo.trim(), token: c.token.trim(), path: (c.path || 'todo.json').trim() };
+      const next = { owner: c.owner.trim(), repo: c.repo.trim(), token: c.token.trim(), path: (c.path || 'todo.json').trim(), expires: /^\d{4}-\d{2}-\d{2}$/.test(c.expires || '') ? c.expires : '' };
       if (c.branch && c.branch.trim()) next.branch = c.branch.trim();
       const sameRepo = cfg && cfg.owner === next.owner && cfg.repo === next.repo && cfg.path === next.path && cfg.branch === next.branch;
       cfg = next;
       writeJSON(KEY_CFG, cfg);
       if (!sameRepo) { cache = { pending: [], base: null }; view = null; checkedOnce = false; persist(); } // a different repo: don't mix data
+      else if (c.token.trim()) { cache.tokenExpires = null; persist(); } // a new token: forget the old one's expiry
       lastError = ''; offline = false;
       seq++; emit();
     }
@@ -576,11 +684,12 @@ function setProjectPriority(data, key, priority) {
 
     return {
       request, test, setConfig, disconnect, status, subscribe: (f) => { listeners.add(f); return () => listeners.delete(f); },
-      configured: () => !!cfg, config: () => (cfg ? { owner: cfg.owner, repo: cfg.repo, path: cfg.path, branch: cfg.branch || '' } : null),
+      batch, snapshot, history, versionAt,
+      configured: () => !!cfg, config: () => (cfg ? { owner: cfg.owner, repo: cfg.repo, path: cfg.path, branch: cfg.branch || '', expires: cfg.expires || '' } : null),
       syncNow: async () => { await flush(); await checkRemote(); await flush(); return status(); },
       TYPES, PRIORITIES, today, nextWorkday,
     };
   }
 
-  return Object.assign(create(), { create, route, replay });
+  return Object.assign(create(), { create, route, replay, describeOp, commitMessage, normalize });
 });
