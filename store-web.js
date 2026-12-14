@@ -20,7 +20,16 @@
   const { PRIORITIES } = schedule;
 
   const CHASE_WORKDAYS = 5; // a waiting item comes back to be chased after a working week
-  const TYPES = ['Jira', 'Action', 'People', 'Improvement', 'Learning', 'Personal Project', 'Purchase', 'Other'];
+  // The types a brand-new list starts with. A list can have its own (data.settings.types), see resolveSettings.
+  const DEFAULT_TYPES = [
+    { name: 'Jira', color: '#2f6fdb' }, { name: 'Action', color: '#0e8a8a' }, { name: 'People', color: '#d6457a' },
+    { name: 'Improvement', color: '#1d8a5a' }, { name: 'Learning', color: '#7a4fd6' },
+    { name: 'Personal Project', color: '#d1541f', low: true }, { name: 'Purchase', color: '#8a6d1d', low: true },
+    { name: 'Other', color: '#6b7482' },
+  ];
+  const TYPES = DEFAULT_TYPES.map((t) => t.name);
+  const HEX = /^#[0-9a-f]{6}$/i;
+  const GUIDE_KEYS = ['test', 'high', 'normal', 'low'];
   const DATE = /^\d{4}-\d{2}-\d{2}$/;
 
   // Local calendar date, not UTC, so "today" flips at local midnight.
@@ -46,8 +55,82 @@
     return data;
   }
 
+  // ---- settings: kept inside todo.json (data.settings), so they follow the list, are saved and undone like
+  // any other change, and each person's list can have its own task types and importance guide. Anything missing
+  // falls back to the built-in defaults, so a list with no settings block behaves exactly as before.
+  function resolveSettings(data) {
+    const s = data && data.settings && typeof data.settings === 'object' ? data.settings : {};
+    const seen = new Set();
+    let list = (Array.isArray(s.types) ? s.types : [])
+      .map((t) => ({ name: String((t && t.name) || '').trim(), color: HEX.test(t && t.color) ? t.color.toLowerCase() : '#6b7482', low: !!(t && t.low) }))
+      .filter((t) => t.name && !seen.has(t.name) && seen.add(t.name));
+    const customTypes = list.length > 0;
+    if (!customTypes) list = DEFAULT_TYPES.map((t) => ({ low: false, ...t }));
+    const names = list.map((t) => t.name);
+    const defaultType = names.includes(s.defaultType) ? s.defaultType : names.includes('Other') ? 'Other' : names[0];
+    const g = s.importanceGuide && typeof s.importanceGuide === 'object' ? s.importanceGuide : {};
+    const importanceGuide = {};
+    let customGuide = false;
+    for (const k of GUIDE_KEYS) {
+      const own = typeof g[k] === 'string' && g[k].trim();
+      if (own) customGuide = true;
+      importanceGuide[k] = own || Matrix.IMPORTANCE_GUIDE[k];
+    }
+    return { types: list, names, lowTypes: list.filter((t) => t.low).map((t) => t.name), defaultType, importanceGuide, customTypes, customGuide };
+  }
+
+  // PATCH /api/settings { types?: [{ name, color, low, was? }], defaultType?, importanceGuide?: {test,high,normal,low} | null }
+  // `was` is the name a type had before, so renaming one carries its tasks across. A type that is no longer in
+  // the list hands its tasks to the default type (History can bring them back).
+  function patchSettings(data, body) {
+    body = body || {};
+    const cur = resolveSettings(data);
+    const next = { ...(data.settings || {}) };
+    if ('types' in body) {
+      if (!Array.isArray(body.types) || !body.types.length) throw new Error('keep at least one task type');
+      if (body.types.length > 24) throw new Error('24 task types is the most');
+      const out = [];
+      const lower = new Set();
+      for (const t of body.types) {
+        const name = String((t && t.name) || '').trim();
+        if (!name) throw new Error('every task type needs a name');
+        if (name.length > 30) throw new Error(`"${name.slice(0, 30)}…" is too long: keep type names under 30 characters`);
+        if (lower.has(name.toLowerCase())) throw new Error(`"${name}" is in the list twice`);
+        lower.add(name.toLowerCase());
+        out.push({ name, color: HEX.test(t.color) ? t.color.toLowerCase() : '#6b7482', low: !!t.low, was: t.was });
+      }
+      const names = out.map((t) => t.name);
+      const wanted = 'defaultType' in body ? body.defaultType : cur.defaultType;
+      const wasDefault = out.find((t) => t.was === wanted);
+      const defaultType = names.includes(wanted) ? wanted : wasDefault ? wasDefault.name : names.includes('Other') ? 'Other' : names[0];
+      const move = new Map(); // old name -> name it has now
+      for (const t of out) if (t.was && cur.names.includes(t.was)) move.set(t.was, t.name);
+      for (const old of cur.names) if (!move.has(old) && !names.includes(old)) move.set(old, defaultType);
+      for (const i of data.items) if (i.list !== 'daily' && i.type && move.has(i.type)) i.type = move.get(i.type);
+      next.types = out.map((t) => (t.low ? { name: t.name, color: t.color, low: true } : { name: t.name, color: t.color }));
+      next.defaultType = defaultType;
+    } else if ('defaultType' in body) {
+      if (!cur.names.includes(body.defaultType)) throw new Error('that is not one of your task types');
+      next.defaultType = body.defaultType;
+    }
+    if ('importanceGuide' in body) {
+      if (body.importanceGuide === null) delete next.importanceGuide;
+      else {
+        const g = {};
+        for (const k of GUIDE_KEYS) {
+          const v = String((body.importanceGuide || {})[k] || '').trim();
+          if (v.length > 1500) throw new Error('keep each importance description under 1500 characters');
+          if (v) g[k] = v;
+        }
+        if (Object.keys(g).length) next.importanceGuide = g; else delete next.importanceGuide;
+      }
+    }
+    data.settings = next;
+    return resolveSettings(data);
+  }
+
   // ---- shared with store.js (rules for items, routines, projects) ----
-function newItem(fields) {
+function newItem(fields, settings) {
   const title = String(fields.title || '').trim();
   if (!title) throw new Error('title is required');
   const daily = fields.list === 'daily';
@@ -57,7 +140,7 @@ function newItem(fields) {
     list: daily ? 'daily' : 'followups',
     title,
     notes: fields.notes ? String(fields.notes).trim() : '',
-    addedBy: fields.addedBy === 'hugh' ? 'hugh' : 'claude',
+    addedBy: fields.addedBy === 'claude' ? 'claude' : 'me',
     status: 'open',
     priority: fields.priority || 'normal',
     created: new Date().toISOString(),
@@ -66,7 +149,7 @@ function newItem(fields) {
   if (daily) {
     item.date = DATE.test(fields.date) ? fields.date : today();
   } else {
-    item.type = TYPES.includes(fields.type) ? fields.type : 'Other';
+    item.type = (settings ? settings.names : TYPES).includes(fields.type) ? fields.type : settings ? settings.defaultType : 'Other';
     item.link = fields.link ? String(fields.link).trim() : '';
     for (const key of OPTIONAL) if (fields[key] && String(fields[key]).trim()) item[key] = String(fields[key]).trim();
   }
@@ -116,7 +199,7 @@ function push(item, until) {
 
 // Adds a new item (newItem fields, plus parent: id) to data and returns it.
 function addItem(data, fields) {
-  const item = newItem(fields);
+  const item = newItem(fields, resolveSettings(data));
   if (fields.parent && String(fields.parent).trim()) setParent(data, item, String(fields.parent).trim());
   data.items.push(item);
   return item;
@@ -199,7 +282,7 @@ function applyPatch(item, patch, data) {
       if (d) item[key] = checkDate(key, d); else delete item[key];
       continue;
     }
-    if (key === 'type' && !TYPES.includes(patch.type)) continue;
+    if (key === 'type' && !(data ? resolveSettings(data).names : TYPES).includes(patch.type)) continue;
     if (key === 'date' && !DATE.test(patch.date)) continue;
     if (key === 'priority') checkPriority(patch.priority);
     if (key === 'status') {
@@ -303,6 +386,11 @@ function setProjectPriority(data, key, priority) {
       Object.assign(data, next);
       return { items: data.items.length, routines: data.routines.length };
     }
+    if (p === '/api/settings') {
+      if (method === 'GET') return resolveSettings(data);
+      if (method === 'PATCH') return patchSettings(data, body);
+      throw Object.assign(new Error('method not allowed'), { status: 405 });
+    }
     if ((m = p.match(/^\/api\/projects\/(.+)$/)) && method === 'PATCH') {
       return setProjectPriority(data, decodeURIComponent(m[1]), body.priority);
     }
@@ -320,7 +408,7 @@ function setProjectPriority(data, key, priority) {
     }
     if ((m = p.match(/^\/api\/todos(?:\/([\w-]+))?$/))) {
       const id = m[1];
-      if (method === 'POST' && !id) return addItem(data, { addedBy: 'hugh', ...body });
+      if (method === 'POST' && !id) return addItem(data, { addedBy: 'me', ...body });
       if (method === 'PATCH' && id) return applyPatch(find(data, id), body, data);
       if (method === 'DELETE' && id) { removeItem(data, id); return null; }
       if (method === 'DELETE' && !id && url.searchParams.get('status') === 'done') {
@@ -379,6 +467,7 @@ function setProjectPriority(data, key, priority) {
     if (p === '/api/routines' && method === 'POST') return `Add routine "${short(body.title)}"`;
     if (p.startsWith('/api/projects/')) return `Set project importance`;
     if (p === '/api/data') return 'Restore an earlier version';
+    if (p === '/api/settings') return body.types ? 'Change task types' : body.importanceGuide !== undefined ? 'Change importance guide' : 'Change settings';
     return 'Update';
   }
 
@@ -575,7 +664,8 @@ function setProjectPriority(data, key, priority) {
       await ensureLoaded();
       if (method === 'GET' && p === '/api/todos') {
         if (!checkedOnce) { checkedOnce = true; checkRemote(); } // show the cached copy now, catch up in the background
-        return { ...clone(view), version: version(), types: TYPES, priorities: PRIORITIES, today: today() };
+        const settings = resolveSettings(view);
+        return { ...clone(view), version: version(), types: settings.names, settings, priorities: PRIORITIES, today: today() };
       }
       notice = '';
       if (method === 'POST') body = { ...(body || {}), id: (body && body.id) || newId() }; // fixed now so a replay keeps the same id
@@ -691,5 +781,5 @@ function setProjectPriority(data, key, priority) {
     };
   }
 
-  return Object.assign(create(), { create, route, replay, describeOp, commitMessage, normalize });
+  return Object.assign(create(), { create, route, replay, describeOp, commitMessage, normalize, resolveSettings });
 });

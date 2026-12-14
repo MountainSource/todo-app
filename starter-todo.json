@@ -1,0 +1,51 @@
+{
+  "items": [],
+  "routines": [],
+  "routineLog": {},
+  "projects": {},
+  "settings": {
+    "types": [
+      {
+        "name": "Home",
+        "color": "#d1541f"
+      },
+      {
+        "name": "Work",
+        "color": "#2f6fdb"
+      },
+      {
+        "name": "Family",
+        "color": "#d6457a"
+      },
+      {
+        "name": "Health",
+        "color": "#1d8a5a"
+      },
+      {
+        "name": "Errands",
+        "color": "#0e8a8a"
+      },
+      {
+        "name": "Shopping",
+        "color": "#8a6d1d",
+        "low": true
+      },
+      {
+        "name": "Someday",
+        "color": "#7a4fd6",
+        "low": true
+      },
+      {
+        "name": "Other",
+        "color": "#6b7482"
+      }
+    ],
+    "defaultType": "Other",
+    "importanceGuide": {
+      "test": "High if something important breaks, a real deadline or a promise to someone is at risk, or someone is relying on you today. Otherwise: would anyone notice if it slipped a month? No means Low. Yes means Normal.",
+      "high": "A real deadline with consequences (a bill, a booking, an appointment), a promise to someone that you cannot miss, or something that is holding up other people or other jobs until you do it.",
+      "normal": "The everyday things that need doing: regular chores, errands, admin and follow-ups. They matter, but a day or two either way will not hurt.",
+      "low": "Nobody would notice if it slipped a month: nice-to-haves, tidy-ups, ideas, and most things you would like to buy or try someday."
+    }
+  }
+}

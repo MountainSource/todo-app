@@ -3,7 +3,7 @@
 // stale cache; when you're offline the last copy that loaded is used. Your list is not touched here: it
 // comes from api.github.com, a different origin, which this worker leaves alone, and the page keeps its
 // own offline copy of it.
-const CACHE = 'todo-shell-v3';
+const CACHE = 'todo-shell-v4';
 const SHELL = ['./', 'index.html', 'schedule.js', 'projects.js', 'matrix.js', 'store-web.js', 'exchange.js', 'manifest.webmanifest',
   'icons/icon-192.png', 'icons/icon-512.png', 'icons/icon-maskable-512.png', 'icons/apple-touch-icon.png'];
 

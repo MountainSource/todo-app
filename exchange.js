@@ -17,7 +17,7 @@
   const PRIORITIES = ['high', 'normal', 'low'];
   // New work of these types starts as Low: nobody notices if a purchase or a personal project slips a month.
   const LOW_TYPES = ['Purchase', 'Personal Project'];
-  const defaultPriority = (type) => (LOW_TYPES.includes(type) ? 'low' : 'normal');
+  const defaultPriority = (type, lowTypes = LOW_TYPES) => (lowTypes.includes(type) ? 'low' : 'normal');
 
   // Export field -> field in todo.json. Every field is always written ("" when empty) so that on the way back
   // a missing field means "leave it" and "" means "clear it".
@@ -56,7 +56,7 @@
     'Rules for the file you give back:',
     '- Keep every task\'s "id" exactly as it is. A task I should no longer see: set "status": "done" if it is finished, or add "delete": true to remove it. A task you leave out is left unchanged, not deleted.',
     '- New tasks: leave "id" out, or give a made-up one such as "new-1" so other new tasks can name it in "parent".',
-    '- "importance": high, normal or low (see importanceGuide). New Purchase and Personal Project tasks default to low.',
+    '- "importance": high, normal or low (see importanceGuide).__LOW__',
     '- "type": one of the values in "types".',
     '- "due" is a real deadline; "aim" is my own soft target date. Both YYYY-MM-DD or "". Urgency comes from these: due or aimed today or earlier = now, within a week = soon.',
     '- "waitingOn": who I am waiting for (or ""); "chase": the date to chase them (YYYY-MM-DD).',
@@ -81,10 +81,11 @@
     const recentlyDone = items.filter((i) => i.status === 'done' && i.completed && i.completed.slice(0, 10) >= since)
       .sort((a, b) => b.completed.localeCompare(a.completed))
       .map((i) => ({ title: i.title, type: i.type, project: i.project || '', completed: i.completed.slice(0, 10) }));
-    const guide = Matrix.IMPORTANCE_GUIDE || {};
+    const guide = data.importanceGuide || Matrix.IMPORTANCE_GUIDE || {};
+    const lowTypes = data.lowTypes || LOW_TYPES;
     return {
       format: FORMAT,
-      about: ABOUT,
+      about: ABOUT.replace('__LOW__', lowTypes.length ? ` New ${lowTypes.join(' and ')} tasks default to low.` : ''),
       exported: today,
       types: data.types || ['Jira', 'Action', 'People', 'Improvement', 'Learning', 'Personal Project', 'Purchase', 'Other'],
       importanceGuide: { test: guide.test, high: guide.high, normal: guide.normal, low: guide.low },
@@ -121,6 +122,8 @@
     const today = opts.today;
     const newId = opts.newId;
     const types = opts.types || current.types || ['Jira', 'Action', 'People', 'Improvement', 'Learning', 'Personal Project', 'Purchase', 'Other'];
+    const lowTypes = opts.lowTypes || LOW_TYPES;
+    const fallbackType = types.includes(opts.defaultType) ? opts.defaultType : types.includes('Other') ? 'Other' : types[0];
     const summary = { added: [], changed: [], ticked: [], reopened: [], deleted: [], routinesAdded: [], routinesChanged: [], routinesDeleted: [], warnings: [], untouched: 0 };
     const items = current.items || [];
     const byId = new Map(items.map((i) => [i.id, i]));
@@ -189,8 +192,8 @@
         const title = value(t, 'title');
         if (!title) { warn(t, 'a new task needs a title, so it was skipped'); continue; }
         if (value(t, 'status') === 'done') { summary.warnings.push(`"${short(title)}": new but already done, so it wasn't added`); continue; }
-        const type = value(t, 'type') || 'Other';
-        const body = { id: t.__id, list: 'followups', title, type, priority: value(t, 'priority') || defaultPriority(type) };
+        const type = value(t, 'type') || fallbackType;
+        const body = { id: t.__id, list: 'followups', title, type, priority: value(t, 'priority') || defaultPriority(type, lowTypes) };
         for (const key of ['due', 'aim', 'project', 'waiting', 'chase', 'link', 'notes']) { const v = value(t, key); if (v) body[key] = v; }
         const cl = value(t, 'checklist'); if (cl && cl.length) body.checklist = cl;
         const p = value(t, 'parent');

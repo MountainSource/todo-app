@@ -3,8 +3,31 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#f6f7f9" media="(prefers-color-scheme: light)">
-<meta name="theme-color" content="#14171c" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" id="themeColor" content="#f6f7f9">
+<script>
+// The look of the page (theme and accent colour) belongs to this device. It is applied here, before anything
+// is drawn, so a dark page never flashes white.
+function lightenHex(hex, a) {
+  const n = parseInt(hex.slice(1), 16);
+  const m = (v) => Math.round(v + (255 - v) * a).toString(16).padStart(2, '0');
+  return '#' + m(n >> 16) + m((n >> 8) & 255) + m(n & 255);
+}
+function applyLook() {
+  const root = document.documentElement;
+  let theme = 'auto', accent = '';
+  try { theme = localStorage.getItem('todo.pref.theme') || 'auto'; accent = localStorage.getItem('todo.pref.accent') || ''; } catch (e) { /* no storage: defaults */ }
+  const dark = theme === 'dark' || (theme !== 'light' && matchMedia('(prefers-color-scheme: dark)').matches);
+  root.dataset.theme = dark ? 'dark' : 'light';
+  if (/^#[0-9a-f]{6}$/i.test(accent)) {
+    const a = dark ? lightenHex(accent, 0.2) : accent;
+    root.style.setProperty('--accent', a);
+    root.style.setProperty('--accent-soft', 'color-mix(in srgb, ' + a + ' 16%, var(--surface))');
+  } else { root.style.removeProperty('--accent'); root.style.removeProperty('--accent-soft'); }
+  const m = document.getElementById('themeColor');
+  if (m) m.content = dark ? '#14171c' : '#f6f7f9';
+}
+applyLook();
+</script>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -14,21 +37,18 @@
 <title>Todo</title>
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><rect x='1' y='1' width='14' height='14' rx='3' fill='%232f6fdb'/><path d='M4.5 8.2l2.3 2.3 4.7-5' stroke='white' stroke-width='1.8' fill='none' stroke-linecap='round' stroke-linejoin='round'/></svg>">
 <style>
+  /* Light is the default; the head script sets data-theme="dark" (from this device's choice, or the system's). Task type colours (--tc-0, --tc-1, ...) are set from the list's settings. */
   :root {
+    color-scheme: light;
     --bg: #f6f7f9; --surface: #fff; --border: #e2e5ea; --text: #1c2330; --muted: #6b7482;
     --accent: #2f6fdb; --accent-soft: #e8f0fd; --danger: #c43d3d; --good: #1d8a5a;
     --cr: #c77a12;
-    --t-jira: #2f6fdb; --t-action: #0e8a8a; --t-people: #d6457a; --t-improve: #1d8a5a;
-    --t-learn: #7a4fd6; --t-personal: #d1541f; --t-purchase: #8a6d1d; --t-other: #6b7482;
   }
-  @media (prefers-color-scheme: dark) {
-    :root {
-      --bg: #14171c; --surface: #1c2027; --border: #2c323c; --text: #e4e8ee; --muted: #8e97a5;
-      --accent: #6a9cf0; --accent-soft: #1f2b40; --danger: #e06a6a; --good: #4cc08c;
-      --cr: #e0a14a;
-      --t-jira: #6a9cf0; --t-action: #4cc0c0; --t-people: #ec7fa6; --t-improve: #4cc08c;
-      --t-learn: #a585ec; --t-personal: #ec8a5e; --t-purchase: #c9a64a; --t-other: #8e97a5;
-    }
+  :root[data-theme="dark"] {
+    color-scheme: dark;
+    --bg: #14171c; --surface: #1c2027; --border: #2c323c; --text: #e4e8ee; --muted: #8e97a5;
+    --accent: #6a9cf0; --accent-soft: #1f2b40; --danger: #e06a6a; --good: #4cc08c;
+    --cr: #e0a14a;
   }
   * { box-sizing: border-box; }
   body { margin: 0; background: var(--bg); color: var(--text); font: 14px/1.45 "Segoe UI", system-ui, sans-serif; }
@@ -335,6 +355,33 @@
     .headright { flex-wrap: wrap; width: 100%; justify-content: space-between; gap: 4px 10px; }
     .headright #summary { flex: 1 1 100%; }
   }
+
+  /* Settings tab */
+  #tab-settings .setcard { padding: 14px 16px; margin-bottom: 16px; }
+  #tab-settings h2 { font-size: 15px; margin: 0 0 4px; }
+  #tab-settings h2 .sub { font-weight: 400; margin-left: 6px; }
+  #tab-settings p.sub { margin: 4px 0 8px; }
+  .setrow { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 9px 0; border-top: 1px solid var(--border); }
+  .setrow .lbl { width: 120px; color: var(--muted); }
+  .seg { display: inline-flex; border: 1px solid var(--border); border-radius: 8px; overflow: hidden; }
+  .seg button { border: none; border-radius: 0; background: var(--surface); padding: 6px 12px; }
+  .seg button + button { border-left: 1px solid var(--border); }
+  .seg button.on { background: var(--accent-soft); color: var(--accent); font-weight: 600; }
+  #accentSwatches { display: flex; gap: 6px; }
+  #accentSwatches button { width: 24px; height: 24px; padding: 0; border-radius: 50%; border: 2px solid var(--surface); box-shadow: 0 0 0 1px var(--border); background: var(--c); }
+  #accentSwatches button.on { box-shadow: 0 0 0 2px var(--text); }
+  input[type=color] { width: 38px; height: 32px; padding: 2px; cursor: pointer; }
+  input[type=radio] { padding: 0; border: 0; background: none; margin: 0; }
+  ul#typeList { list-style: none; margin: 10px 0; padding: 0; display: grid; gap: 6px; }
+  .typerow { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 6px 8px; border: 1px solid var(--border); border-radius: 8px; background: var(--bg); }
+  .typerow .tname { flex: 1 1 140px; background: var(--surface); }
+  .typerow .tbtns { display: flex; margin-left: auto; }
+  .typerow .tbtns button:disabled { opacity: .3; cursor: default; }
+  .setbtns { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-top: 10px; }
+  .guidegrid { display: grid; gap: 10px; margin: 10px 0; }
+  .guidegrid label { display: grid; gap: 4px; font-weight: 600; font-size: 13px; }
+  .guidegrid textarea { font-weight: 400; min-height: 96px; background: var(--surface); }
+  #tab-settings .setcard.locked { opacity: .55; pointer-events: none; }
 </style>
 </head>
 <body class="wide">
@@ -343,6 +390,7 @@
     <nav class="tabs" role="tablist">
       <button class="tab" role="tab" data-tab="matrix">Matrix<span class="n" id="matrixCount"></span></button>
       <button class="tab" role="tab" data-tab="calendar">Calendar<span class="n" id="calCount"></span></button>
+      <button class="tab" role="tab" data-tab="settings">Settings</button>
     </nav>
     <span class="headright">
       <span class="sub" id="summary"></span>
@@ -418,6 +466,56 @@
         <button type="submit" class="primary addbtn">Add</button>
       </form>
     </section>
+  </section>
+  <!-- Settings: look (this device) and task types / importance guide (saved with the list) -->
+  <section id="tab-settings" hidden>
+    <div class="card setcard">
+      <h2>Appearance <span class="sub">this device only</span></h2>
+      <div class="setrow"><span class="lbl">Theme</span>
+        <div class="seg" role="group" aria-label="Theme">
+          <button type="button" data-theme-set="auto">Match my device</button><button type="button" data-theme-set="light">Light</button><button type="button" data-theme-set="dark">Dark</button>
+        </div></div>
+      <div class="setrow"><span class="lbl">Accent colour</span>
+        <input type="color" id="accentInput" aria-label="Accent colour"><span id="accentSwatches"></span><button type="button" class="link" id="accentReset">Reset</button></div>
+      <div class="setrow"><span class="lbl">Open on</span>
+        <select id="openTab" aria-label="Tab to open on"><option value="last">The tab I used last</option><option value="matrix">Matrix</option><option value="calendar">Calendar</option></select></div>
+    </div>
+
+    <div class="card setcard" id="typesCard">
+      <h2>Task types <span class="sub">saved with your list, so every device sees them</span></h2>
+      <p class="sub">The colour is how a type looks on the Matrix and Calendar. <b>Starts Low</b> means new tasks of that type begin with Low importance unless you pick otherwise. <b>Default</b> is the type a new task starts with. Renaming a type renames it on all its tasks.</p>
+      <ul id="typeList"></ul>
+      <div class="setbtns">
+        <button type="button" id="typeAdd">Add a type</button>
+        <button type="button" class="primary" id="typeSave" disabled>Save types</button>
+        <button type="button" class="link" id="typeDiscard" hidden>Discard changes</button>
+      </div>
+      <p class="sub" id="typeMsg" role="status"></p>
+    </div>
+
+    <div class="card setcard" id="guideCard">
+      <h2>Importance guide <span class="sub">shown on the Matrix, and sent to Claude with Export</span></h2>
+      <p class="sub">Say in your own words what High, Normal and Low mean for you. Claude uses this when it suggests importance.</p>
+      <div class="guidegrid">
+        <label>Quick test<textarea data-gk="test" maxlength="1500"></textarea></label>
+        <label>High<textarea data-gk="high" maxlength="1500"></textarea></label>
+        <label>Normal<textarea data-gk="normal" maxlength="1500"></textarea></label>
+        <label>Low<textarea data-gk="low" maxlength="1500"></textarea></label>
+      </div>
+      <div class="setbtns">
+        <button type="button" class="primary" id="guideSave" disabled>Save guide</button>
+        <button type="button" id="guideStarter" title="Fills the boxes above with a general-purpose guide to edit; nothing is saved until you press Save guide">Start from a general guide</button>
+        <button type="button" class="link" id="guideDiscard" hidden>Discard changes</button>
+      </div>
+      <p class="sub" id="guideMsg" role="status"></p>
+    </div>
+
+    <div class="card setcard" id="syncCard">
+      <h2>Connection</h2>
+      <p class="sub" id="settingsSync"></p>
+      <div class="setbtns"><button type="button" id="settingsSyncBtn">Sync settings…</button></div>
+    </div>
+    <p class="sub" id="settingsLocal" hidden>You're using the local Node server, which doesn't store task types or the importance guide. Open the GitHub-synced app to change them.</p>
   </section>
   <datalist id="projectList"></datalist>
 </main>
@@ -523,15 +621,16 @@
 <script src="./schedule.js?v=3"></script>
 <script src="./projects.js?v=3"></script>
 <script src="./matrix.js?v=3"></script>
-<script src="./store-web.js?v=3"></script>
-<script src="./exchange.js?v=3"></script>
+<script src="./store-web.js?v=4"></script>
+<script src="./exchange.js?v=4"></script>
 <script>
-const COLORS = { Jira: 'var(--t-jira)', Action: 'var(--t-action)', People: 'var(--t-people)', Improvement: 'var(--t-improve)', Learning: 'var(--t-learn)', 'Personal Project': 'var(--t-personal)', Purchase: 'var(--t-purchase)', Other: 'var(--t-other)' };
+// Task types (names, colours, which start Low) come from the list's settings, see state.settings.
 const pref = (k, v) => { try { if (v === undefined) return localStorage.getItem('todo.pref.' + k); localStorage.setItem('todo.pref.' + k, v); } catch {} };
-const TABS = ['matrix', 'calendar'];
+const TABS = ['matrix', 'calendar', 'settings'];
 const state = {
-  items: [], routines: [], routineLog: {}, types: [], version: null, seen: new Set(),
-  tab: TABS.includes(pref('tab')) ? pref('tab') : 'matrix', // an old saved tab (Today, Follow-ups...) opens the Matrix
+  items: [], routines: [], routineLog: {}, types: [], settings: TodoStore.resolveSettings({}), version: null, seen: new Set(),
+  // 'Open on' in Settings, else the tab used last; an old saved tab (Today, Follow-ups...) opens the Matrix
+  tab: ['matrix', 'calendar'].includes(pref('openTab')) ? pref('openTab') : ['matrix', 'calendar'].includes(pref('tab')) ? pref('tab') : 'matrix',
   editing: null, // "item:<id>" or "routine:<id>"
   calMonth: null, calDay: null, // "YYYY-MM" and "YYYY-MM-DD", filled in on first render
   calRoutines: pref('calRoutines') === '1', calDone: pref('calDone') === '1',
@@ -572,7 +671,8 @@ async function refresh() {
     const ids = [...data.items.map((i) => i.id), ...data.routines.map((r) => r.id)];
     const fresh = ids.filter((id) => !state.seen.has(id));
     ids.forEach((id) => state.seen.add(id));
-    Object.assign(state, { items: data.items, routines: data.routines, routineLog: data.routineLog, projects: data.projects || {}, types: data.types, version: data.version });
+    Object.assign(state, { items: data.items, routines: data.routines, routineLog: data.routineLog, projects: data.projects || {}, types: data.types, settings: data.settings || TodoStore.resolveSettings({}), version: data.version });
+    applyTypeColours();
     showError(null);
     render(firstLoad ? [] : fresh);
   } catch (e) {
@@ -678,7 +778,7 @@ function parentPicker(it) {
 function editHtml(kind, it) {
   const follow = kind === 'item' && it.list === 'followups';
   return `<li class="item" data-kind="${kind}" data-id="${it.id}"><span></span><form class="edit">
-    <div class="row">${follow ? `<select name="type">${state.types.map((t) => `<option ${t === it.type ? 'selected' : ''}>${t}</option>`).join('')}</select>` : ''}
+    <div class="row">${follow ? `<select name="type">${state.settings.names.map((t) => `<option ${t === it.type ? 'selected' : ''}>${esc(t)}</option>`).join('')}</select>` : ''}
     <input name="title" value="${esc(it.title)}" required>${priSelect(priOf(it))}</div>
     ${kind === 'routine' ? `<div class="row">${repeatControls(it.repeat, false)}</div>` : ''}
     ${follow ? `<input name="link" value="${esc(it.link)}" placeholder="Link">
@@ -724,7 +824,7 @@ function routineMatrixRow(e) {
       <div class="title" title="${esc(r.title)}">${esc(r.title)}</div>
       <div class="meta"><span class="badge" style="--c:var(--accent)">Routine</span><span>${esc(Schedule.describe(r))}${e.missed ? ` · due ${prettyDate(e.missed)}` : ''}</span></div>
       <div class="mctl">
-        <select class="mpri" aria-label="Importance" title="${esc(Matrix.IMPORTANCE_GUIDE.test)}">${Schedule.PRIORITIES.map((p) => `<option value="${p}" ${p === priOf(r) ? 'selected' : ''}>${PRI_LABEL[p]}</option>`).join('')}</select>
+        <select class="mpri" aria-label="Importance" title="${esc(state.settings.importanceGuide.test)}">${Schedule.PRIORITIES.map((p) => `<option value="${p}" ${p === priOf(r) ? 'selected' : ''}>${PRI_LABEL[p]}</option>`).join('')}</select>
         <span class="mgo"><button class="on" data-act="noop" title="Routines are always on Today">✓ Today</button></span>
       </div>
     </div>
@@ -747,11 +847,11 @@ function matrixRow(e) {
     <div>
       <div class="mtitle"><div class="title" title="${esc(it.title)}">${esc(e.group ? Projects.stepTitle(it, e.group) : it.title)}</div>
         <span class="mtools"><button class="link" data-act="edit">Edit</button><button class="link danger" data-act="delete">Delete</button></span></div>
-      <div class="meta">${e.chase ? waitingBadge(it) : ''}${dueBadge(it)}${fromStep}${sub ? `<span class="badge" style="--c:var(--good)" title="All its sub-steps are done: tick it off">${sub} sub-steps: tick it off?</span>` : ''}${checkBadge(it)}<span class="badge" style="--c:${COLORS[kind] || 'var(--accent)'}">${esc(kind)}</span>${ctx ? `<span>${esc(ctx)}</span>` : ''}${
+      <div class="meta">${e.chase ? waitingBadge(it) : ''}${dueBadge(it)}${fromStep}${sub ? `<span class="badge" style="--c:var(--good)" title="All its sub-steps are done: tick it off">${sub} sub-steps: tick it off?</span>` : ''}${checkBadge(it)}<span class="badge" style="--c:${typeColour(kind, 'var(--accent)')}">${esc(kind)}</span>${ctx ? `<span>${esc(ctx)}</span>` : ''}${
         it.list === 'daily' && it.date < localDate() ? `<span>from ${prettyDate(it.date)}</span>` : ''}</div>
       ${checklistHtml(it)}
       <div class="mctl">
-        <select class="mpri" aria-label="Importance" title="${esc(Matrix.IMPORTANCE_GUIDE.test)}">${Schedule.PRIORITIES.map((p) => `<option value="${p}" ${p === priOf(it) ? 'selected' : ''}>${PRI_LABEL[p]}</option>`).join('')}</select>
+        <select class="mpri" aria-label="Importance" title="${esc(state.settings.importanceGuide.test)}">${Schedule.PRIORITIES.map((p) => `<option value="${p}" ${p === priOf(it) ? 'selected' : ''}>${PRI_LABEL[p]}</option>`).join('')}</select>
         <label class="mdate" title="A real deadline">Due <input type="date" class="mdue" value="${esc(it.due)}" aria-label="Due date"></label>
         ${aimSelect(it)}${lifted}${e.chase ? '<button data-act="chased" title="You chased them: wait another working week">Chased</button><button data-act="notwaiting" title="They came back: no longer waiting">Got it</button>' : ''}
         <span class="mgo">${e.pulledVia
@@ -907,7 +1007,7 @@ function calRow(e, today, noEdit) {
     <input type="checkbox" ${e.done ? 'checked' : ''} data-act="toggle" aria-label="Done">
     <div>
       <div class="title">${esc(it.title)}</div>
-      <div class="meta"><span class="badge" style="--c:${kindColour}">${esc(kindText)}</span>${priBadge(it)}<span class="badge" style="--c:${COLORS[it.type] || COLORS.Other}">${esc(it.list === 'daily' ? 'Goal' : it.type)}</span></div>
+      <div class="meta"><span class="badge" style="--c:${kindColour}">${esc(kindText)}</span>${priBadge(it)}<span class="badge" style="--c:${typeColour(it.type)}">${esc(it.list === 'daily' ? 'Goal' : it.type)}</span></div>
       ${it.notes ? `<div class="notes">${esc(it.notes)}</div>` : ''}
       <div class="mctl">
         <label class="mdate">${CAL_KIND[e.kind].label} <input type="date" class="caldate" data-field="${field}" value="${esc(it[field])}" aria-label="${CAL_KIND[e.kind].label} date"></label>
@@ -971,6 +1071,10 @@ function render(fresh = []) {
   document.querySelectorAll('.tab').forEach((t) => t.classList.toggle('on', t.dataset.tab === state.tab));
   $('#tab-matrix').hidden = state.tab !== 'matrix';
   $('#tab-calendar').hidden = state.tab !== 'calendar';
+  $('#tab-settings').hidden = state.tab !== 'settings';
+  fillTypeSelects();
+  renderGuide();
+  if (state.tab === 'settings') renderSettings();
 
   const m = renderMatrix();
   renderRoutines();
@@ -980,7 +1084,8 @@ function render(fresh = []) {
   $('#projectList').innerHTML = Projects.group(state.items.filter((i) => i.list === 'followups'), state.projects, today)
     .filter((g) => g.key).map((g) => `<option value="${esc(g.key)}">${esc(g.label)}</option>`).join('');
 
-  $('#summary').textContent = state.tab === 'calendar'
+  $('#summary').textContent = state.tab === 'settings' ? ''
+    : state.tab === 'calendar'
     ? `${cal.dueThisMonth} due this month${cal.overdue ? ` · ${cal.overdue} overdue` : ''}`
     : `${m.total} in the grid${m.noAim ? ` · ${m.noAim} without an aim or deadline` : ''}${m.chase ? ` · ${m.chase} to chase` : ''}${m.stale ? ` · ${m.stale} to chase or drop` : ''}`;
   document.title = $('#matrixCount').textContent ? `(${$('#matrixCount').textContent}) Todo` : 'Todo';
@@ -991,7 +1096,7 @@ function render(fresh = []) {
 
 function switchTab(tab) {
   state.tab = TABS.includes(tab) ? tab : 'matrix';
-  pref('tab', state.tab);
+  if (state.tab !== 'settings') pref('tab', state.tab); // Settings is a visit, not a place to come back to
   $('#notice').style.display = 'none'; // a message about the other tab would just be noise
   render();
   window.scrollTo(0, 0);
@@ -1335,7 +1440,185 @@ if (window.TodoStore) TodoStore.subscribe(paintSync);
 function resetPriority(form) {
   const p = form.elements.priority;
   delete p.dataset.picked;
-  p.value = Exchange.defaultPriority(form.elements.type.value);
+  p.value = Exchange.defaultPriority(form.elements.type.value, state.settings.lowTypes);
+}
+
+// ---------- Settings ----------
+// Look (theme, accent, which tab to open on) belongs to this device. Task types and the importance guide belong
+// to the list: they are saved inside todo.json, so they follow the list to every device and can be undone in History.
+const ACCENTS = ['#2f6fdb', '#0e8a8a', '#7a4fd6', '#d6457a', '#d1541f', '#1d8a5a'];
+const TYPE_PALETTE = ['#2f6fdb', '#0e8a8a', '#d6457a', '#1d8a5a', '#7a4fd6', '#d1541f', '#8a6d1d', '#6b7482', '#b8438f', '#3b8bbd', '#a0522d', '#5f7f2e'];
+const STARTER_GUIDE = {
+  test: 'High if something important breaks, a real deadline or a promise to someone is at risk, or someone is relying on you today. Otherwise: would anyone notice if it slipped a month? No means Low. Yes means Normal.',
+  high: 'A real deadline with consequences (a bill, a booking, an appointment), a promise to someone that you cannot miss, or something that is holding up other people or other jobs until you do it.',
+  normal: 'The everyday things that need doing: regular chores, errands, admin and follow-ups. They matter, but a day or two either way will not hurt.',
+  low: 'Nobody would notice if it slipped a month: nice-to-haves, tidy-ups, ideas, and most things you would like to buy or try someday.',
+};
+
+function applyTypeColours() {
+  const root = document.documentElement.style;
+  const dark = document.documentElement.dataset.theme === 'dark';
+  for (let i = 0; i < 30; i++) root.removeProperty(`--tc-${i}`);
+  state.settings.types.forEach((t, i) => root.setProperty(`--tc-${i}`, dark ? lightenHex(t.color, 0.35) : t.color));
+}
+function typeColour(name, fallback = 'var(--muted)') {
+  const i = state.settings.names.indexOf(name);
+  return i < 0 ? fallback : `var(--tc-${i})`;
+}
+
+// The Type menus on the add forms follow the settings; rebuilt only when the list of types changes, so a
+// half-typed task keeps the type picked.
+let typesKey = '';
+function fillTypeSelects() {
+  const s = state.settings;
+  const key = JSON.stringify([s.names, s.defaultType]);
+  if (key === typesKey) return;
+  typesKey = key;
+  for (const form of [matrixForm, calForm]) {
+    const sel = form.elements.type, keep = sel.value;
+    sel.innerHTML = s.names.map((n) => `<option>${esc(n)}</option>`).join('');
+    sel.value = s.names.includes(keep) ? keep : s.defaultType;
+    if (form.elements.priority) resetPriority(form);
+  }
+}
+
+function renderGuide() {
+  const g = state.settings.importanceGuide;
+  $('#importanceGuide .mguide-body').innerHTML = `<div class="test">${esc(g.test)}</div><dl>${
+    Schedule.PRIORITIES.map((p) => `<dt class="${p}">${PRI_LABEL[p]}</dt><dd>${esc(g[p])}</dd>`).join('')}</dl>`;
+}
+
+// ---- Appearance (this device)
+function paintAppearance() {
+  const t = pref('theme') || 'auto', a = pref('accent') || '';
+  document.querySelectorAll('[data-theme-set]').forEach((b) => b.classList.toggle('on', b.dataset.themeSet === t));
+  $('#accentInput').value = /^#[0-9a-f]{6}$/i.test(a) ? a : ACCENTS[0];
+  $('#accentSwatches').innerHTML = ACCENTS.map((c) => `<button type="button" data-c="${c}" style="--c:${c}" class="${c === a ? 'on' : ''}" aria-label="Accent ${c}"></button>`).join('');
+  $('#openTab').value = ['matrix', 'calendar'].includes(pref('openTab')) ? pref('openTab') : 'last';
+}
+function lookChanged() { applyLook(); applyTypeColours(); paintAppearance(); }
+$('#tab-settings').addEventListener('click', (e) => {
+  const th = e.target.closest('[data-theme-set]');
+  if (th) { pref('theme', th.dataset.themeSet); lookChanged(); return; }
+  const sw = e.target.closest('#accentSwatches button');
+  if (sw) { pref('accent', sw.dataset.c); lookChanged(); return; }
+  if (e.target.id === 'accentReset') { pref('accent', ''); lookChanged(); }
+});
+$('#accentInput').addEventListener('input', (e) => { pref('accent', e.target.value); applyLook(); });
+$('#accentInput').addEventListener('change', () => lookChanged());
+$('#openTab').addEventListener('change', (e) => pref('openTab', e.target.value));
+matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => { if ((pref('theme') || 'auto') === 'auto') lookChanged(); });
+
+// ---- Task types (saved with the list)
+let typeDraft = [], typeDefault = 0, typesDirty = false, removeConfirmed = false;
+function startTypeDraft() {
+  typeDraft = state.settings.types.map((t) => ({ was: t.name, name: t.name, color: t.color, low: t.low }));
+  typeDefault = Math.max(0, state.settings.names.indexOf(state.settings.defaultType));
+  typesDirty = false; removeConfirmed = false;
+}
+function paintTypes() {
+  $('#typeList').innerHTML = typeDraft.map((t, i) => `<li class="typerow" data-i="${i}">
+    <input type="color" class="tcolor" value="${esc(t.color)}" aria-label="Colour">
+    <input class="tname" value="${esc(t.name)}" maxlength="30" aria-label="Type name" placeholder="Name">
+    <label class="inline" title="New tasks of this type start with Low importance"><input type="checkbox" class="tlow" ${t.low ? 'checked' : ''}> Starts Low</label>
+    <label class="inline" title="The type a new task starts with"><input type="radio" name="tdef" class="tdef" ${i === typeDefault ? 'checked' : ''}> Default</label>
+    <span class="tbtns"><button type="button" class="link" data-t="up" aria-label="Move up" ${i === 0 ? 'disabled' : ''}>↑</button><button type="button" class="link" data-t="down" aria-label="Move down" ${i === typeDraft.length - 1 ? 'disabled' : ''}>↓</button><button type="button" class="link danger" data-t="del" ${typeDraft.length === 1 ? 'disabled' : ''}>Remove</button></span></li>`).join('');
+  $('#typeAdd').disabled = typeDraft.length >= 24;
+  $('#typeSave').disabled = !typesDirty;
+  $('#typeDiscard').hidden = !typesDirty;
+}
+function markTypesDirty() {
+  typesDirty = true; removeConfirmed = false;
+  $('#typeSave').disabled = false; $('#typeDiscard').hidden = false; $('#typeMsg').textContent = '';
+}
+$('#typeList').addEventListener('input', (e) => {
+  const row = e.target.closest('.typerow'); if (!row) return;
+  const t = typeDraft[Number(row.dataset.i)], c = e.target.classList;
+  if (c.contains('tname')) t.name = e.target.value;
+  else if (c.contains('tcolor')) t.color = e.target.value;
+  else if (c.contains('tlow')) t.low = e.target.checked;
+  else if (c.contains('tdef')) typeDefault = Number(row.dataset.i);
+  markTypesDirty();
+});
+$('#typeList').addEventListener('click', (e) => {
+  const b = e.target.closest('button[data-t]'); if (!b) return;
+  const i = Number(b.closest('.typerow').dataset.i), what = b.dataset.t;
+  if (what === 'up' || what === 'down') {
+    const j = what === 'up' ? i - 1 : i + 1;
+    [typeDraft[i], typeDraft[j]] = [typeDraft[j], typeDraft[i]];
+    if (typeDefault === i) typeDefault = j; else if (typeDefault === j) typeDefault = i;
+  } else if (what === 'del') {
+    typeDraft.splice(i, 1);
+    if (typeDefault === i) typeDefault = 0; else if (typeDefault > i) typeDefault--;
+  }
+  markTypesDirty(); paintTypes();
+});
+$('#typeAdd').onclick = () => {
+  const used = new Set(typeDraft.map((t) => t.color.toLowerCase()));
+  typeDraft.push({ was: undefined, name: '', color: TYPE_PALETTE.find((c) => !used.has(c)) || '#6b7482', low: false });
+  markTypesDirty(); paintTypes();
+  const names = document.querySelectorAll('#typeList .tname'); names[names.length - 1].focus();
+};
+$('#typeDiscard').onclick = () => { startTypeDraft(); paintTypes(); $('#typeMsg').textContent = ''; };
+$('#typeSave').onclick = async () => {
+  const msg = $('#typeMsg');
+  const names = typeDraft.map((t) => t.name.trim());
+  if (names.some((n) => !n)) { msg.textContent = 'Every type needs a name.'; return; }
+  if (new Set(names.map((n) => n.toLowerCase())).size !== names.length) { msg.textContent = 'Two types have the same name.'; return; }
+  const def = names[typeDefault];
+  const kept = new Set(typeDraft.map((t) => t.was).filter(Boolean));
+  const affected = state.settings.names.filter((n) => !kept.has(n))
+    .map((n) => [n, state.items.filter((i) => i.list !== 'daily' && i.type === n).length]).filter(([, c]) => c);
+  if (affected.length && !removeConfirmed) {
+    removeConfirmed = true;
+    msg.textContent = `${affected.map(([n, c]) => `${plural(c, 'task')} ${c === 1 ? 'is' : 'are'} "${n}"`).join(' and ')}. Removing ${affected.length === 1 ? 'that type' : 'those types'} turns ${affected.length === 1 && affected[0][1] === 1 ? 'it' : 'them'} into "${def}". Press Save types again to go ahead (History can undo it).`;
+    return;
+  }
+  try {
+    await api('PATCH', '/api/settings', { types: typeDraft.map((t) => ({ name: t.name.trim(), color: t.color, low: t.low, was: t.was })), defaultType: def });
+    typesDirty = false;
+    await refresh();
+    msg.textContent = 'Saved.';
+  } catch (err) { msg.textContent = err.message; }
+};
+
+// ---- Importance guide (saved with the list)
+let guideDirty = false;
+const guideBoxes = () => [...document.querySelectorAll('#guideCard textarea')];
+function paintGuide() {
+  for (const t of guideBoxes()) t.value = state.settings.importanceGuide[t.dataset.gk];
+  guideDirty = false; $('#guideSave').disabled = true; $('#guideDiscard').hidden = true;
+}
+function markGuideDirty() { guideDirty = true; $('#guideSave').disabled = false; $('#guideDiscard').hidden = false; $('#guideMsg').textContent = ''; }
+$('#guideCard').addEventListener('input', (e) => { if (e.target.matches('textarea')) markGuideDirty(); });
+$('#guideStarter').onclick = () => { for (const t of guideBoxes()) t.value = STARTER_GUIDE[t.dataset.gk]; markGuideDirty(); };
+$('#guideDiscard').onclick = () => { paintGuide(); $('#guideMsg').textContent = ''; };
+$('#guideSave').onclick = async () => {
+  const g = {};
+  if (guideBoxes().some((t) => !t.value.trim())) { $('#guideMsg').textContent = 'Fill in all four boxes (or press Discard changes).'; return; }
+  for (const t of guideBoxes()) { const v = t.value.trim(); if (v && v !== Matrix.IMPORTANCE_GUIDE[t.dataset.gk]) g[t.dataset.gk] = v; } // only what differs from the built-in wording
+  try {
+    await api('PATCH', '/api/settings', { importanceGuide: Object.keys(g).length ? g : null });
+    guideDirty = false;
+    await refresh();
+    $('#guideMsg').textContent = 'Saved.';
+  } catch (err) { $('#guideMsg').textContent = err.message; }
+};
+
+$('#settingsSyncBtn').onclick = () => openSync();
+
+// Drawn when the Settings tab is showing. Unsaved edits to the types or the guide are kept as they are, so a
+// refresh from another device never wipes what you're typing.
+function renderSettings() {
+  paintAppearance();
+  const local = useServer;
+  for (const id of ['typesCard', 'guideCard']) $('#' + id).classList.toggle('locked', local);
+  $('#syncCard').hidden = local;
+  $('#settingsLocal').hidden = !local;
+  const c = !local && window.TodoStore && TodoStore.config();
+  $('#settingsSync').textContent = c ? `This device is connected to ${c.owner}/${c.repo}. Your list, task types and importance guide are saved there.` : '';
+  if (!typesDirty) { startTypeDraft(); paintTypes(); }
+  if (!guideDirty) paintGuide();
 }
 
 // ---------- Export / Import / History ----------
@@ -1365,7 +1648,7 @@ let exportText = '', exportName = '';
 $('#exportBtn').onclick = async () => {
   try {
     const data = await currentList();
-    const ex = Exchange.exportForClaude({ ...data, types: state.types.length ? state.types : data.types }, localDate());
+    const ex = Exchange.exportForClaude({ ...data, types: state.settings.names, importanceGuide: state.settings.importanceGuide, lowTypes: state.settings.lowTypes }, localDate());
     exportText = JSON.stringify(ex, null, 2) + '\n';
     exportName = `todo-for-claude-${localDate()}.json`;
     $('#exportInfo').textContent = `${plural(ex.tasks.length, 'open task')}, ${plural(ex.routines.length, 'routine')}, ${ex.recentlyDone.length} recently done · ${Math.ceil(exportText.length / 1024)} KB`;
@@ -1408,7 +1691,7 @@ $('#importCheck').onclick = async () => {
   try {
     const imported = Exchange.parseImport($('#importText').value);
     const current = await currentList();
-    importPlan = Exchange.planImport(current, imported, { today: localDate(), newId: newClientId, route: TodoStore.route, types: state.types });
+    importPlan = Exchange.planImport(current, imported, { today: localDate(), newId: newClientId, route: TodoStore.route, types: state.settings.names, lowTypes: state.settings.lowTypes, defaultType: state.settings.defaultType });
     const s = importPlan.summary;
     $('#importChanges').innerHTML = changesHtml([
       ['Add', s.added], ['Change', s.changed], ['Mark done', s.ticked], ['Reopen', s.reopened], ['Delete', s.deleted],
@@ -1541,19 +1824,14 @@ $('#restoreApply').onclick = async () => {
   if (!useServer && !TodoStore.configured()) await openSync({ required: true }); // first visit on this device
   if (window.TodoStore) paintSync(TodoStore.status());
   await refresh();
-  const types = state.types.length ? state.types : (window.TodoStore ? TodoStore.TYPES : []);
-  matrixForm.elements.type.innerHTML = calForm.elements.type.innerHTML = types.map((t) => `<option${t === 'Other' ? ' selected' : ''}>${t}</option>`).join(''); // most work is Other
   document.querySelectorAll('form.add [data-slot=priority], #calAdd [data-slot=priority]').forEach((s) => { s.outerHTML = priSelect(); });
   matrixForm.querySelector('[data-slot=repeat]').outerHTML = repeatControls(null, 'Does not repeat');
   for (const form of [matrixForm, calForm]) {
     // Importance follows the type (Purchase and Personal Project start Low) until you pick one yourself.
-    form.elements.type.addEventListener('change', () => { if (!form.elements.priority.dataset.picked) form.elements.priority.value = Exchange.defaultPriority(form.elements.type.value); });
+    form.elements.type.addEventListener('change', () => { if (!form.elements.priority.dataset.picked) form.elements.priority.value = Exchange.defaultPriority(form.elements.type.value, state.settings.lowTypes); });
     form.elements.priority.addEventListener('change', () => { form.elements.priority.dataset.picked = '1'; });
     resetPriority(form);
   }
-  const guide = Matrix.IMPORTANCE_GUIDE;
-  $('#importanceGuide .mguide-body').innerHTML = `<div class="test">${esc(guide.test)}</div><dl>${
-    Schedule.PRIORITIES.map((p) => `<dt class="${p}">${PRI_LABEL[p]}</dt><dd>${esc(guide[p])}</dd>`).join('')}</dl>`;
   $('#importanceGuide').open = pref('guideOpen') !== '0';
   $('#importanceGuide').addEventListener('toggle', (e) => pref('guideOpen', e.target.open ? '1' : '0'));
   switchTab(state.tab);
