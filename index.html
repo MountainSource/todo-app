@@ -382,6 +382,20 @@ applyLook();
   .guidegrid label { display: grid; gap: 4px; font-weight: 600; font-size: 13px; }
   .guidegrid textarea { font-weight: 400; min-height: 96px; background: var(--surface); }
   #tab-settings .setcard.locked { opacity: .55; pointer-events: none; }
+
+  /* Search: the bar sits under the header on every tab; its results take the tab's place while there's something typed */
+  .searchbar { position: relative; margin-bottom: 14px; }
+  .searchbar input { width: 100%; padding: 9px 44px 9px 36px; background: var(--surface); border-radius: 10px; -webkit-appearance: none; appearance: none; }
+  .searchbar input::-webkit-search-cancel-button { display: none; }
+  .searchbar svg { position: absolute; left: 12px; top: 50%; width: 16px; height: 16px; margin-top: -8px; color: var(--muted); pointer-events: none; }
+  .searchbar button.link { position: absolute; right: 4px; top: 50%; transform: translateY(-50%); font-size: 18px; line-height: 1; padding: 6px 10px; }
+  .searchhead { margin: 0 0 8px; }
+  #searchResults mark { background: color-mix(in srgb, var(--cr) 32%, transparent); color: inherit; border-radius: 2px; }
+  #searchResults .where { color: var(--muted); font-size: 12px; margin-top: 2px; overflow-wrap: anywhere; }
+  #searchResults .mctl { margin-top: 4px; }
+  #searchResults .mctl button.link { padding-left: 0; margin-right: 8px; }
+  #searchResults .mctl button.go { color: var(--accent); }
+  #searchDoneBtn { margin: 12px 0; }
 </style>
 </head>
 <body class="wide">
@@ -406,6 +420,18 @@ applyLook();
   <div id="notice"></div>
   <div class="bar" id="tokenWarn" hidden><span class="grow" id="tokenWarnText"></span><button id="tokenWarnFix">Update token</button><button class="link" id="tokenWarnHide">Not now</button></div>
   <div class="bar" id="undoBar" hidden><span class="grow" id="undoText"></span><button id="undoBtn">Undo import</button><button class="link" id="undoHide" aria-label="Dismiss">Dismiss</button></div>
+
+  <div class="searchbar" role="search">
+    <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="7" cy="7" r="4.5"/><path d="M10.5 10.5L14 14"/></svg>
+    <input type="search" id="searchBox" placeholder="Search tasks, sub-steps and notes…" aria-label="Search all tasks" title="Shortcut: /" autocomplete="off" autocapitalize="none" spellcheck="false" enterkeyhint="search">
+    <button type="button" class="link" id="searchClear" aria-label="Clear search" hidden>×</button>
+  </div>
+  <section id="searchResults" aria-label="Search results" hidden>
+    <p class="sub searchhead" id="searchHead" role="status"></p>
+    <ul class="card" id="searchList"></ul>
+    <button type="button" id="searchDoneBtn" hidden></button>
+    <ul class="card" id="searchDoneList" hidden></ul>
+  </section>
 
   <!-- Matrix: importance x urgency -->
   <section id="tab-matrix" hidden>
@@ -623,6 +649,7 @@ applyLook();
 <script src="./matrix.js?v=3"></script>
 <script src="./store-web.js?v=4"></script>
 <script src="./exchange.js?v=4"></script>
+<script src="./search.js?v=5"></script>
 <script>
 // Task types (names, colours, which start Low) come from the list's settings, see state.settings.
 const pref = (k, v) => { try { if (v === undefined) return localStorage.getItem('todo.pref.' + k); localStorage.setItem('todo.pref.' + k, v); } catch {} };
@@ -632,11 +659,14 @@ const state = {
   // 'Open on' in Settings, else the tab used last; an old saved tab (Today, Follow-ups...) opens the Matrix
   tab: ['matrix', 'calendar'].includes(pref('openTab')) ? pref('openTab') : ['matrix', 'calendar'].includes(pref('tab')) ? pref('tab') : 'matrix',
   editing: null, // "item:<id>" or "routine:<id>"
+  editInSearch: false, // that edit form is in the search results rather than on a tab
+  query: '', searchDone: false, // what's in the search bar, and whether finished matches are shown
   calMonth: null, calDay: null, // "YYYY-MM" and "YYYY-MM-DD", filled in on first render
   calRoutines: pref('calRoutines') === '1', calDone: pref('calDone') === '1',
 };
 // An edit form is drawn where you clicked Edit, never in two tabs at once.
-const editingHere = (key, tab) => state.editing === key && state.tab === tab;
+const editingHere = (key, place) => state.editing === key && (state.editInSearch ? 'search' : state.tab) === place;
+const searching = () => !!state.query.trim();
 
 const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -895,6 +925,7 @@ async function pushItem(id, until) {
   await refresh();
 }
 
+let onGrid = new Map(); // id -> the Matrix cell its card is in, so a search result can say where it is
 function renderMatrix() {
   const m = Matrix.build({ items: state.items, projects: state.projects, routines: state.routines, routineLog: state.routineLog }, localDate());
   const cell = (c) => `<section class="mcell card band-${c.score} ${c.entries.length ? '' : 'empty-cell'}" style="--n:${c.order}">
@@ -907,6 +938,7 @@ function renderMatrix() {
     html += `<div class="maxis row">${PRI_LABEL[imp]}</div>` + m.grid.filter((c) => c.importance === imp).map(cell).join('');
   }
   $('#matrix').innerHTML = html;
+  onGrid = new Map(m.grid.flatMap((c) => c.entries.map((e) => [e.item.id, c])));
   fillAddAim();
 
   // The slot cell never heads the queue: it gets a booked slot, so the banner just reminds you of it.
@@ -944,7 +976,7 @@ function renderRoutines() {
   $('#routinesCount').textContent = state.routines.length ? `(${state.routines.length})` : '';
   $('#routineList').innerHTML = list.length ? list.map(routineRow).join('')
     : '<li class="empty">No routines yet. Choose a repeat in the add form above to make one, e.g. "Every day" or "Weekly on…".</li>';
-  if (state.tab === 'matrix' && state.editing && state.editing.startsWith('routine:')) $('#routinesPanel').open = true;
+  if (state.tab === 'matrix' && !state.editInSearch && state.editing && state.editing.startsWith('routine:')) $('#routinesPanel').open = true;
 }
 
 // ---- Calendar: due dates (plus soft aims, chase dates and, if asked for, routines) on a month grid ----
@@ -1066,12 +1098,110 @@ function renderCalendar() {
   return { overdue: overdue.length, dueThisMonth };
 }
 
+// ---- Search: finds anything in the list (search.js); results can be ticked, edited or opened where they live ----
+const SEARCH_MAX = 100;
+const marked = (text) => Search.mark(text, state.query).map((p) => (p.hit ? `<mark>${esc(p.text)}</mark>` : esc(p.text))).join('');
+
+// Where a result can be opened: its Matrix card, else its day on the Calendar, else nowhere (Edit still works).
+function searchPlace(o) {
+  if (onGrid.has(o.id)) return 'matrix';
+  return o.status === 'open' && (o.due || o.aim || (o.waiting && o.chase)) ? 'calendar' : '';
+}
+
+function searchRow(h) {
+  const o = h.item || h.routine, kind = h.item ? 'item' : 'routine';
+  if (editingHere(`${kind}:${o.id}`, 'search')) return editHtml(kind, o);
+  const place = searchPlace(o), cell = onGrid.get(o.id);
+  const buttons = `<div class="mctl">${place ? `<button class="link go" data-act="show">Show in ${place === 'matrix' ? 'Matrix' : 'Calendar'}</button>` : ''}
+    <button class="link" data-act="edit">Edit</button><button class="link danger" data-act="delete">${h.item ? 'Delete' : 'Remove'}</button></div>`;
+  const cellText = cell ? `<span>${cell.n ? `Cell ${cell.n} · ` : ''}${esc(cell.action)}</span>` : '';
+  if (h.routine) {
+    return `<li class="item routinerow pri-${priOf(o)}" data-kind="routine" data-id="${o.id}">
+      <div><div class="title">${marked(o.title)}</div>
+      <div class="meta">${priBadge(o)}<span class="badge" style="--c:var(--accent)">Routine</span><span>${esc(Schedule.describe(o))}</span>${cellText}</div>${buttons}</div></li>`;
+  }
+  const done = o.status === 'done';
+  const type = o.list === 'daily' ? 'Goal' : o.type;
+  const kids = state.items.filter((i) => i.parent === o.id);
+  const openKids = kids.filter((i) => i.status === 'open').length;
+  const under = [h.project && !o.title.includes(h.project) ? marked(h.project) : '', h.parent && !h.child ? `Sub-step of ${marked(h.parent.title)}` : ''].filter(Boolean).join(' · ');
+  const notes = Search.snippet(o.notes, state.query);
+  const list = (o.checklist || []).some((c) => Search.mentions(c.text, state.query)) ? checklistHtml(o) : checkBadge(o);
+  const badge = list.startsWith('<span') ? list : '';
+  return `<li class="item pri-${priOf(o)} ${done ? 'done' : ''} ${h.child ? 'child' : ''}" data-kind="item" data-id="${o.id}">
+    <input type="checkbox" ${done ? 'checked' : ''} data-act="toggle" aria-label="Done">
+    <div>
+      <div class="title">${marked(o.title)}</div>
+      ${under ? `<div class="where">${under}</div>` : ''}
+      <div class="meta">${done ? (o.completed ? `<span>Done ${esc(new Date(o.completed).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }))}</span>` : '') : priBadge(o)}${
+        !done && o.waiting ? waitingBadge(o) : ''}${dueBadge(o)}${kids.length ? `<span>${openKids ? `${openKids} of ${kids.length} sub-step${kids.length === 1 ? '' : 's'} open` : `all ${kids.length} sub-step${kids.length === 1 ? '' : 's'} done`}</span>` : ''}${badge}<span class="badge" style="--c:${typeColour(type, 'var(--accent)')}">${esc(type)}</span>${cellText}</div>
+      ${notes ? `<div class="notes">${marked(notes)}</div>` : ''}
+      ${badge ? '' : list}
+      ${buttons}
+    </div>
+  </li>`;
+}
+
+// Shows either the tab or the search results. Hiding a tab leaves it as it was, half-written edits included.
+function showPanes() {
+  const on = searching();
+  for (const t of TABS) $(`#tab-${t}`).hidden = on || state.tab !== t;
+  $('#searchResults').hidden = !on;
+  $('#searchClear').hidden = !state.query;
+}
+
+function renderSearch() {
+  showPanes();
+  if (!searching()) { $('#searchList').innerHTML = $('#searchDoneList').innerHTML = ''; return; }
+  const { open, done } = Search.find(state, state.query, localDate());
+  const n = (list) => (list.length > SEARCH_MAX ? `, showing the first ${SEARCH_MAX}: add a word to narrow it down` : '');
+  $('#searchHead').textContent = open.length ? `${open.length} open match${open.length === 1 ? '' : 'es'}${n(open)}`
+    : done.length ? 'No open matches.' : `Nothing matches "${state.query.trim()}". Try fewer words, or part of a word.`;
+  $('#searchList').hidden = !open.length;
+  $('#searchList').innerHTML = open.slice(0, SEARCH_MAX).map(searchRow).join('');
+  $('#searchDoneBtn').hidden = !done.length;
+  $('#searchDoneBtn').textContent = `${state.searchDone ? 'Hide' : 'Show'} ${done.length} finished match${done.length === 1 ? '' : 'es'}${state.searchDone ? n(done) : ''}`;
+  $('#searchDoneBtn').setAttribute('aria-expanded', String(state.searchDone));
+  $('#searchDoneList').hidden = !done.length || !state.searchDone;
+  $('#searchDoneList').innerHTML = state.searchDone ? done.slice(0, SEARCH_MAX).map(searchRow).join('') : '';
+}
+
+function setQuery(q) {
+  if (state.editInSearch) { state.editing = null; state.editInSearch = false; }
+  if (!q.trim()) state.searchDone = false;
+  state.query = q;
+  if ($('#searchBox').value !== q) $('#searchBox').value = q;
+  renderSearch();
+}
+
+// Leaves the search and goes to the task itself: its Matrix card, or its day on the Calendar.
+function showInPlace(o) {
+  const place = searchPlace(o);
+  if (!place) return;
+  if (place === 'calendar') { state.calDay = o.waiting && o.chase ? o.chase : o.due || o.aim; state.calMonth = state.calDay.slice(0, 7); }
+  switchTab(place);
+  const find = (box) => $(`${box} li[data-id="${o.id}"]`);
+  const li = place === 'matrix' ? find('#matrix') : find('#calDayList') || find('#calOverdueList');
+  if (li) { li.classList.add('flash'); li.scrollIntoView({ block: 'center' }); }
+}
+
+$('#searchBox').addEventListener('input', (e) => setQuery(e.target.value));
+$('#searchBox').addEventListener('keydown', (e) => {
+  if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); setQuery(''); } // not also the page's "Escape cancels an edit"
+  if (e.key === 'Enter' && matchMedia('(pointer: coarse)').matches) e.target.blur(); // put the phone keyboard away
+});
+$('#searchClear').onclick = () => { setQuery(''); $('#searchBox').focus(); };
+$('#searchDoneBtn').onclick = () => { state.searchDone = !state.searchDone; renderSearch(); };
+// "/" jumps to the search bar, unless you're typing somewhere or a dialog is open
+document.addEventListener('keydown', (e) => {
+  if (e.key !== '/' || e.ctrlKey || e.metaKey || e.altKey || e.target.closest('input, select, textarea, dialog')) return;
+  e.preventDefault();
+  $('#searchBox').focus(); $('#searchBox').select();
+});
+
 function render(fresh = []) {
   const today = renderedDay = localDate();
   document.querySelectorAll('.tab').forEach((t) => t.classList.toggle('on', t.dataset.tab === state.tab));
-  $('#tab-matrix').hidden = state.tab !== 'matrix';
-  $('#tab-calendar').hidden = state.tab !== 'calendar';
-  $('#tab-settings').hidden = state.tab !== 'settings';
   fillTypeSelects();
   renderGuide();
   if (state.tab === 'settings') renderSettings();
@@ -1079,6 +1209,7 @@ function render(fresh = []) {
   const m = renderMatrix();
   renderRoutines();
   const cal = renderCalendar();
+  renderSearch(); // after the Matrix, which works out where each card is
 
   // Project names offered in the edit form's Project box
   $('#projectList').innerHTML = Projects.group(state.items.filter((i) => i.list === 'followups'), state.projects, today)
@@ -1091,10 +1222,11 @@ function render(fresh = []) {
   document.title = $('#matrixCount').textContent ? `(${$('#matrixCount').textContent}) Todo` : 'Todo';
 
   fresh.forEach((id) => document.querySelector(`li[data-id="${id}"]`)?.classList.add('flash'));
-  document.querySelector(`#tab-${state.tab} form.edit`)?.elements.title.focus();
+  document.querySelector(`${state.editInSearch ? '#searchResults' : `#tab-${state.tab}`} form.edit`)?.elements.title.focus();
 }
 
 function switchTab(tab) {
+  setQuery(''); // choosing a tab leaves the search
   state.tab = TABS.includes(tab) ? tab : 'matrix';
   if (state.tab !== 'settings') pref('tab', state.tab); // Settings is a visit, not a place to come back to
   $('#notice').style.display = 'none'; // a message about the other tab would just be noise
@@ -1296,8 +1428,9 @@ document.addEventListener('click', async (e) => {
   const { id, kind } = li.dataset;
   const item = kind === 'routine' ? state.routines.find((r) => r.id === id) : state.items.find((i) => i.id === id);
   try {
-    if (act === 'edit') { state.editing = `${kind}:${id}`; return render(); }
-    if (act === 'cancel') { state.editing = null; return render(); }
+    if (act === 'show') return showInPlace(item);
+    if (act === 'edit') { state.editing = `${kind}:${id}`; state.editInSearch = !!li.closest('#searchResults'); return render(); }
+    if (act === 'cancel') { state.editing = null; state.editInSearch = false; return render(); }
     if (kind === 'routine') {
       if (act === 'toggle') await api('PATCH', `/api/routines/${id}`, { date: e.target.dataset.date || localDate(), done: e.target.checked });
       if (act === 'delete' && confirm(`Stop doing "${item.title}" (${Schedule.describe(item).toLowerCase()})?`)) await api('DELETE', `/api/routines/${id}`);
@@ -1344,11 +1477,11 @@ document.addEventListener('submit', async (e) => {
   if (kind === 'routine') patch.repeat = readRepeat(f, state.routines.find((r) => r.id === id)?.repeat);
   try {
     await api('PATCH', `/api/${kind === 'routine' ? 'routines' : 'todos'}/${id}`, patch);
-    state.editing = null;
+    state.editing = null; state.editInSearch = false;
     await refresh();
   } catch (err) { showError(err); }
 });
-document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && state.editing) { state.editing = null; render(); } });
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && state.editing) { state.editing = null; state.editInSearch = false; render(); } });
 
 // ---- Sync badge and connect/settings dialog (GitHub mode only) ----
 const syncDlg = $('#syncDlg'), syncForm = $('#syncForm'), syncView = $('#syncView'), syncMsg = $('#syncMsg');

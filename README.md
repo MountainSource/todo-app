@@ -9,6 +9,9 @@ The code in this repo is public. Your list is not: it lives as `todo.json` in a 
 2. The token needs **Contents: Read and write** on the data repo only. It is stored in that browser's localStorage and never sent anywhere except `api.github.com`.
 3. On a phone, use *Add to Home Screen* (iOS Safari) or *Install app* (Chrome) to get an app icon.
 
+## Search
+The bar under the tabs searches the whole list: titles, the step and project a task belongs to, type, notes, checklists, links and who you're waiting on. That includes tasks the Matrix doesn't show (steps with open sub-steps, anything waiting, anything finished). Type words in any order, or parts of words. Results can be ticked, edited or opened in the Matrix or Calendar. Press `/` to jump to it and Escape to clear it.
+
 ## Settings
 The **Settings** tab holds:
 - **Appearance** (this device only): light, dark or match the device; accent colour; which tab to open on.
@@ -30,6 +33,7 @@ One copy of the app serves everyone. Each person has their own private data repo
 - `store-web.js` browser version of the store: the same rules as the original `store.js`, plus GitHub sync
 - `schedule.js`, `projects.js`, `matrix.js` shared logic (unchanged)
 - `exchange.js` Export for Claude / Import with preview
+- `search.js` what the search bar finds and in what order
 - `sw.js`, `manifest.webmanifest`, `icons/` make it installable and available offline
 - `GETTING-STARTED.md`, `starter-todo.json` setup guide and starting list for a new person
 
